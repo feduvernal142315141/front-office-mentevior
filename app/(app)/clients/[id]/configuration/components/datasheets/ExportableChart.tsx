@@ -5,6 +5,7 @@ import { FileDown, Loader2 } from "lucide-react"
 import { toast } from "@/lib/compat/sonner"
 import { DocumentViewer } from "@/components/custom/DocumentViewer"
 import { exportElementToPdf } from "@/lib/utils/export-to-pdf"
+import { ChartPrintContext, CHART_PRINT_WIDTH, waitForPrintLayout } from "@/components/data-collection-chart/print-layout"
 
 interface ExportableChartProps {
   /** Nombre del item, impreso arriba de la gráfica en el PDF */
@@ -29,6 +30,7 @@ export function ExportableChart({ itemName, rangeLabel, fileName, children }: Ex
     if (!chartRef.current || isExporting) return
     setIsExporting(true)
     try {
+      await waitForPrintLayout()
       const url = await exportElementToPdf(chartRef.current, {
         fileName,
         orientation: "landscape",
@@ -45,12 +47,16 @@ export function ExportableChart({ itemName, rangeLabel, fileName, children }: Ex
 
   return (
     <div className="space-y-3">
-      <div ref={chartRef} className="space-y-2 bg-white">
+      <div
+        ref={chartRef}
+        className="space-y-2 bg-white"
+        style={isExporting ? { width: CHART_PRINT_WIDTH } : undefined}
+      >
         <div className="px-1">
           <p className="text-sm font-semibold text-slate-800">{itemName}</p>
           <p className="text-xs text-slate-400">{rangeLabel}</p>
         </div>
-        {children}
+        <ChartPrintContext.Provider value={isExporting}>{children}</ChartPrintContext.Provider>
       </div>
 
       <div className="flex justify-end" data-html2canvas-ignore>

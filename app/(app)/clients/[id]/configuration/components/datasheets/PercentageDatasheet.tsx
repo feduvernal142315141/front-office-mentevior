@@ -1,6 +1,5 @@
 "use client"
 
-import { ExportableChart } from "./ExportableChart"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Target, Percent, FileText,
@@ -14,19 +13,14 @@ import { updateBaselineValues } from "@/lib/modules/client-service-plan/services
 import { useClientDataCollectionValues } from "@/lib/modules/client-service-plan/hooks/use-client-data-collection-values"
 import { useClientAppointments } from "@/lib/modules/schedules/hooks/use-client-appointments"
 import { upsertClientDataCollectionValue } from "@/lib/modules/client-service-plan/services/client-data-collection-values.service"
-import { ServicePlanValueType } from "@/lib/modules/service-plans/constants/service-plan-data-collection.enums"
 import { useFrequencyDatasheet } from "./useFrequencyDatasheet"
-import { computeHiddenDayKeys } from "./chart-gaps"
-import { useChartDateRange } from "./useChartDateRange"
-import { useChartData } from "./useChartData"
-import { ChartDateRangeToolbar } from "./ChartDateRangeToolbar"
 import { getDateKey, parseLocalDate } from "./frequency-datasheet.types"
-import { PercentageChart } from "./PercentageChart"
-import { calculatePercentage } from "./percentage-datasheet.types"
 import {
-  DatasheetGridFrame, DatasheetHeader, RowLabel, NoteButton, SaveBar, EnvironmentalChangesLegend, AnimatePresence,
+  DatasheetGridFrame, DatasheetHeader, RowLabel, NoteButton, SaveBar, AnimatePresence,
 } from "./shared-datasheet-components"
-import { ActiveObjectiveBanner } from "./ActiveObjectiveBanner"
+import { DatasheetChart } from "./DatasheetChart"
+import { appointmentsForDates } from "./appointments-for-dates"
+import { editedBaselineValues, liveFromCounts } from "@/lib/modules/data-collection-chart/inputs"
 import { useModulePermissions } from "@/lib/hooks/use-module-permissions"
 import { PermissionModule } from "@/lib/utils/permissions-new"
 
@@ -155,8 +149,13 @@ export function PercentageDatasheet({ clientId, activeItem, categoryTypeName, dc
     if (changedKeys.length === 0) return
     setDcSaveState("saving")
     try {
+      const appointmentsByDate = await appointmentsForDates(
+        clientId,
+        changedKeys,
+        clientAppointments.appointmentsByDate,
+      )
       const promises = changedKeys.map((dateKey) => {
-        const appointment = clientAppointments.appointmentsByDate.get(dateKey)
+        const appointment = appointmentsByDate.get(dateKey)
         const resolvedAppointmentId = appointmentId ?? appointment?.id ?? null
         const entry = ds.getEntry(dateKey)
         return upsertClientDataCollectionValue({
@@ -177,55 +176,14 @@ export function PercentageDatasheet({ clientId, activeItem, categoryTypeName, dc
     } catch {
       setDcSaveState("idle")
     }
-  }, [ds, clientAppointments.appointmentsByDate, activeItem.id, dcValues, onItemsReload])
+  }, [clientId, ds, clientAppointments.appointmentsByDate, activeItem.id, dcValues, onItemsReload])
 
-  // Chart
-  const chartRange = useChartDateRange("1W")
-  const aggregationMethod = dcConfig?.weeklyDailyValue ?? ServicePlanValueType.TOTAL
-
-  const chartData = useChartData({
-    clientServicePlanCategoryItemId: activeItem.id,
-    chartDays: chartRange.chartDays,
-    interval: chartRange.interval,
-    aggregationMethod,
-    baselines: activeItem.baseline,
-    objectives: activeItem.objetive,
-    gridEntries: ds.entries,
-  })
-
-  // Convert frequency entries to percentage entries for PercentageChart
-  const percentageEntries = useMemo(() => {
-    const result: Record<string, { trials: { result: "yes" | "no" | null }[]; numberOfTrials: number; initials: string; environmentalNote: string }> = {}
-    for (const [key, entry] of Object.entries(ds.entries)) {
-      const val = entry.occurrences
-      result[key] = {
-        trials: [{ result: val > 0 ? "yes" : null }],
-        numberOfTrials: 100,
-        initials: "",
-        environmentalNote: entry.environmentalNote,
-      }
-      // Simulate percentage: val out of 100 as yes trials
-      if (val > 0) {
-        const yesCount = Math.min(val, 100)
-        result[key].trials = Array.from({ length: 100 }, (_, i) => ({
-          result: (i < yesCount ? "yes" : "no") as "yes" | "no" | null,
-        }))
-      }
-    }
-    return result
-  }, [ds.entries])
-
-  // Days the chart must skip: every empty day (baseline dates and phase markers survive)
-  const chartHiddenDayKeys = useMemo(
-    () => computeHiddenDayKeys({
-      chartDays: chartRange.chartDays,
-      hasData: (key) => percentageEntries[key] != null && calculatePercentage(percentageEntries[key]) != null,
-      baselines: activeItem.baseline,
-      objectives: activeItem.objetive,
-    }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [chartRange.chartDays, ds.entries, activeItem.baseline, activeItem.objetive],
+  // Chart: what the grid shows right now, including unsaved edits
+  const chartLive = useMemo(
+    () => liveFromCounts(ds.entries, dcValues.records, activeItem.baseline),
+    [ds.entries, dcValues.records, activeItem.baseline],
   )
+  const chartBaselineEdits = editedBaselineValues(ds.getChangedBaselines(), activeItem.baseline)
 
   const gridCols = `200px repeat(${visibleDays.length}, minmax(${ds.rangeMode === "month" ? "80" : "120"}px, 1fr))`
 
@@ -387,25 +345,15 @@ export function PercentageDatasheet({ clientId, activeItem, categoryTypeName, dc
       </AnimatePresence>
 
       {/* Chart */}
-      <div className="space-y-2">
-        <ChartDateRangeToolbar preset={chartRange.preset} rangeLabel={chartRange.rangeLabel} isAtToday={chartRange.isAtToday} interval={chartRange.interval} presetsDisabled={chartRange.presetsDisabled} onPresetChange={chartRange.setPreset} onIntervalChange={chartRange.setInterval} onPrev={chartRange.goToPrev} onNext={chartRange.goToNext} onToday={chartRange.goToToday} customStart={chartRange.customStart} customEnd={chartRange.customEnd} onCustomRangeChange={chartRange.setCustomRange} />
-        <ActiveObjectiveBanner objectives={activeItem.objetive} />
-        <ExportableChart
-          itemName={activeItem.itemName}
-          rangeLabel={chartRange.rangeLabel}
-          fileName={`${activeItem.itemName} - ${categoryTypeName ?? "Chart"}.pdf`}
-        >
-          <PercentageChart
-          environmentalChanges={activeItem.environmentalChanges}
-          weekDays={ds.weekDays}
-          entries={percentageEntries}
-          dcConfig={dcConfig}
-          chartDays={chartRange.chartDays}
-          tickInterval={chartRange.tickInterval}
-          gapDateKeys={chartHiddenDayKeys}
-        />
-        </ExportableChart>
-      </div>
+      <DatasheetChart
+        clientId={clientId}
+        activeItem={activeItem}
+        typeName={categoryTypeName ?? ""}
+        dcConfig={dcConfig}
+        savedRecords={dcValues.records}
+        live={chartLive}
+        baselineEdits={chartBaselineEdits}
+      />
 
       {/* Footer */}
       <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white shadow-sm px-5 py-3.5">
@@ -432,7 +380,6 @@ export function PercentageDatasheet({ clientId, activeItem, categoryTypeName, dc
         )}
       </div>
 
-      <EnvironmentalChangesLegend entries={ds.entries} display={activeItem.environmentalChanges} />
     </div>
   )
 }

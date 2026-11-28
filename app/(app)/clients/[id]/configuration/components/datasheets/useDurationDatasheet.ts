@@ -10,6 +10,7 @@ import {
   calculateDailyAggregate,
 } from "./duration-datasheet.types"
 import { getDateKey, parseLocalDate } from "./datasheet-utils"
+import { mergeSavedEntries } from "./merge-saved-records"
 
 export type RangeMode = "week" | "month" | "custom"
 
@@ -137,31 +138,34 @@ export function useDurationDatasheet(
     })
   }, [numberOfRecordings])
 
-  // Seed DC records
-  const seedDcRecords = useCallback((records: { dateKey: string; value: number; environmentalChange?: string | null }[]) => {
-    setEntries((prev) => {
-      const next = { ...prev }
-      for (const rec of records) {
-        if (baselineDateKeys.has(rec.dateKey)) continue
-        const existing = next[rec.dateKey] ?? createEmptyDurationDayEntry(numberOfRecordings)
-        // Value = aggregate, put in first recording
-        const recordings: (number | null)[] = Array.from({ length: numberOfRecordings }, () => null)
-        recordings[0] = rec.value
-        next[rec.dateKey] = { ...existing, recordings, numberOfRecordings, environmentalNote: rec.environmentalChange ?? existing.environmentalNote }
-      }
-      return next
-    })
+  // Read through a ref so seeding doesn't depend on (and re-run after) every saved snapshot
+  const originalDcRef = useRef(originalDcEntries)
+  originalDcRef.current = originalDcEntries
 
-    const snapshot: DurationWeekEntries = {}
+  // Seed DC records; dates outside this load and unsaved edits are left as they are
+  const seedDcRecords = useCallback((records: { dateKey: string; value: number; environmentalChange?: string | null }[]) => {
+    const loaded: DurationWeekEntries = {}
     for (const rec of records) {
       if (baselineDateKeys.has(rec.dateKey)) continue
       const entry = createEmptyDurationDayEntry(numberOfRecordings)
+      // Value = aggregate, put in first recording
       entry.recordings[0] = rec.value
       entry.environmentalNote = rec.environmentalChange ?? ""
-      snapshot[rec.dateKey] = entry
+      loaded[rec.dateKey] = entry
     }
-    setOriginalDcEntries(snapshot)
-  }, [numberOfRecordings, baselineDateKeys])
+    const saved = originalDcRef.current
+    const aggregate = (entry?: DurationDayEntry) => (entry ? calculateDailyAggregate(entry, dailyValueMethod) : null)
+    setEntries((current) =>
+      mergeSavedEntries({
+        current,
+        saved,
+        loaded,
+        isSame: (a, b) =>
+          aggregate(a) === aggregate(b) && (a?.environmentalNote ?? "") === (b?.environmentalNote ?? ""),
+      }),
+    )
+    setOriginalDcEntries((previous) => ({ ...previous, ...loaded }))
+  }, [numberOfRecordings, baselineDateKeys, dailyValueMethod])
 
   // Dirty detection
   const hasBaselineChanges = useMemo(() => {

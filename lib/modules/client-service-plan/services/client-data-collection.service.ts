@@ -555,6 +555,12 @@ function fromApiChart(chart: ApiChart): ChartConfig {
   }
 }
 
+/** Chart settings from the raw `chart` block of an item payload; undefined when it has none */
+export function parseClientChartConfig(raw: unknown): ChartConfig | undefined {
+  const chart = raw as ApiChart | null | undefined
+  return chart && hasChartContent(chart) ? fromApiChart(chart) : undefined
+}
+
 function hasChartContent(chart?: ApiChart): boolean {
   if (!chart || typeof chart !== "object") return false
   return (

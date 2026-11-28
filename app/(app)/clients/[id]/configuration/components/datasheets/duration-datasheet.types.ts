@@ -39,25 +39,3 @@ export function calculateDailyAggregate(
   // AVERAGE
   return filled.reduce((a, b) => a + b, 0) / filled.length
 }
-
-/** Simple linear regression: returns { slope, intercept } */
-export function linearRegression(points: { x: number; y: number }[]): { slope: number; intercept: number } | null {
-  if (points.length < 2) return null
-
-  const n = points.length
-  let sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0
-  for (const p of points) {
-    sumX += p.x
-    sumY += p.y
-    sumXY += p.x * p.y
-    sumX2 += p.x * p.x
-  }
-
-  const denom = n * sumX2 - sumX * sumX
-  if (denom === 0) return null
-
-  const slope = (n * sumXY - sumX * sumY) / denom
-  const intercept = (sumY - slope * sumX) / n
-
-  return { slope: Math.round(slope * 100) / 100, intercept: Math.round(intercept * 100) / 100 }
-}

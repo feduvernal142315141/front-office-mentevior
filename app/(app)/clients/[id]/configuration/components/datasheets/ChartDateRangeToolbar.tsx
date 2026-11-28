@@ -1,8 +1,8 @@
 "use client"
 
 import { useCallback, useState } from "react"
-import { format } from "date-fns"
-import { ChevronLeft, ChevronRight, CalendarDays } from "lucide-react"
+import { endOfYear, format } from "date-fns"
+import { ChevronLeft, ChevronRight, ChevronDown, CalendarDays } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { ChartInterval } from "@/lib/modules/service-plans/constants/chart.constants"
 import { Calendar } from "@/components/ui/calendar"
@@ -29,6 +29,11 @@ interface ChartDateRangeToolbarProps {
   onPrev: () => void
   onNext: () => void
   onToday: () => void
+  /** Choosing a date jumps straight to its window, without stepping with the arrows */
+  rangeStart: Date
+  rangeEnd: Date
+  maxDate: Date
+  onDateSelect: (date: Date) => void
   /** Narrow layouts (e.g. session note side panel): wraps and shrinks controls. */
   compact?: boolean
   /** Custom range support */
@@ -48,6 +53,10 @@ export function ChartDateRangeToolbar({
   onPrev,
   onNext,
   onToday,
+  rangeStart,
+  rangeEnd,
+  maxDate,
+  onDateSelect,
   compact = false,
   customStart,
   customEnd,
@@ -62,25 +71,32 @@ export function ChartDateRangeToolbar({
       {/* Left: Range presets + Interval toggle */}
       <div className={cn("flex flex-wrap items-center", compact ? "gap-1.5" : "gap-2.5")}>
         {/* Range presets */}
-        <div className={cn("flex items-center gap-1 rounded-xl bg-slate-100/80 p-1", presetsDisabled && !isCustom && "opacity-40")}>
-          {CHART_RANGE_PRESETS.map((p) => (
-            <button
-              key={p}
-              type="button"
-              disabled={presetsDisabled && p !== "Custom"}
-              onClick={() => onPresetChange(p)}
-              className={cn(
-                btn,
-                "font-semibold rounded-lg transition-all duration-200",
-                p === preset
-                  ? "bg-gradient-to-br from-[#037ECC] to-[#079CFB] text-white shadow-sm"
-                  : "text-slate-500 hover:text-slate-700 hover:bg-white/60",
-                presetsDisabled && p !== "Custom" && "cursor-not-allowed hover:bg-transparent hover:text-slate-500",
-              )}
-            >
-              {p}
-            </button>
-          ))}
+        <div className="flex items-center gap-1 rounded-xl bg-slate-100/80 p-1">
+          {CHART_RANGE_PRESETS.map((p) => {
+            // Monthly shows the whole year, so the range presets don't apply
+            const disabled = !!presetsDisabled && p !== "Custom"
+            const selected = p === preset && !disabled
+            return (
+              <button
+                key={p}
+                type="button"
+                disabled={disabled}
+                aria-pressed={selected}
+                title={disabled ? "Monthly view shows the whole year" : undefined}
+                onClick={() => onPresetChange(p)}
+                className={cn(
+                  btn,
+                  "font-semibold rounded-lg transition-all duration-200",
+                  selected
+                    ? "bg-gradient-to-br from-[#037ECC] to-[#079CFB] text-white shadow-sm"
+                    : "text-slate-500 hover:text-slate-700 hover:bg-white/60",
+                  disabled && "cursor-not-allowed opacity-40 hover:bg-transparent hover:text-slate-500",
+                )}
+              >
+                {p}
+              </button>
+            )
+          })}
         </div>
 
         {interval !== undefined && onIntervalChange && (
@@ -91,6 +107,7 @@ export function ChartDateRangeToolbar({
                 <button
                   key={opt.value}
                   type="button"
+                  aria-pressed={opt.value === interval}
                   onClick={() => onIntervalChange(opt.value)}
                   className={cn(
                     btn,
@@ -122,6 +139,7 @@ export function ChartDateRangeToolbar({
             <button
               type="button"
               onClick={onPrev}
+              aria-label="Previous period"
               className={cn(
                 "flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-all hover:border-[#037ECC]/30 hover:text-[#037ECC] hover:shadow-sm",
                 compact ? "h-7 w-7" : "h-8 w-8",
@@ -130,19 +148,19 @@ export function ChartDateRangeToolbar({
               <ChevronLeft className="h-4 w-4" />
             </button>
 
-            <div className={cn(
-              "flex items-center gap-2 rounded-lg border border-slate-200 bg-white justify-center",
-              compact ? "px-2 py-1" : "px-3 py-1.5 min-w-0 sm:min-w-[200px]",
-            )}>
-              <CalendarDays className="h-3.5 w-3.5 text-[#037ECC] shrink-0" />
-              <span className={cn("font-medium text-slate-700 whitespace-nowrap", compact ? "text-[11px]" : "text-sm")}>
-                {rangeLabel}
-              </span>
-            </div>
+            <JumpToDatePicker
+              label={rangeLabel}
+              rangeStart={rangeStart}
+              rangeEnd={rangeEnd}
+              maxDate={maxDate}
+              onSelect={onDateSelect}
+              compact={compact}
+            />
 
             <button
               type="button"
               onClick={onNext}
+              aria-label="Next period"
               disabled={isAtToday}
               className={cn(
                 "flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-all hover:border-[#037ECC]/30 hover:text-[#037ECC] hover:shadow-sm",
@@ -169,6 +187,84 @@ export function ChartDateRangeToolbar({
         )}
       </div>
     </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Range label that opens a calendar
+// ---------------------------------------------------------------------------
+
+/** Oldest year offered by the month and year dropdowns */
+const FIRST_SELECTABLE_MONTH = new Date(2020, 0)
+
+/** The app is in English whatever the browser locale is */
+const CALENDAR_FORMATTERS = { formatMonthDropdown: (month: Date) => format(month, "MMM") }
+
+function JumpToDatePicker({
+  label,
+  rangeStart,
+  rangeEnd,
+  maxDate,
+  onSelect,
+  compact,
+}: {
+  label: string
+  rangeStart: Date
+  rangeEnd: Date
+  maxDate: Date
+  onSelect: (date: Date) => void
+  compact: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  // The calendar opens on the end of the visible range, never on a month that can't be chosen
+  const initialMonth = rangeEnd > maxDate ? maxDate : rangeEnd
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Choose a date. Showing ${label}`}
+          className={cn(
+            "flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white transition-all hover:border-[#037ECC]/40 hover:shadow-sm",
+            open && "border-[#037ECC]/50 ring-2 ring-[#037ECC]/15",
+            compact ? "px-2 py-1" : "min-w-0 px-3 py-1.5 sm:min-w-[200px]",
+          )}
+        >
+          <CalendarDays className="h-3.5 w-3.5 shrink-0 text-[#037ECC]" />
+          <span className={cn("whitespace-nowrap font-medium text-slate-700", compact ? "text-[11px]" : "text-sm")}>
+            {label}
+          </span>
+          <ChevronDown
+            className={cn("h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform", open && "rotate-180")}
+          />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="z-[70] w-auto bg-white p-0" align="end">
+        <p className="border-b border-slate-100 px-3 py-2 text-xs text-slate-500">
+          Pick a date to jump to its period
+        </p>
+        <Calendar
+          mode="single"
+          captionLayout="dropdown"
+          startMonth={FIRST_SELECTABLE_MONTH}
+          // The whole year stays navigable so weeks keep their seven cells; later days are disabled
+          endMonth={endOfYear(maxDate)}
+          formatters={CALENDAR_FORMATTERS}
+          defaultMonth={initialMonth}
+          disabled={{ after: maxDate }}
+          // `onDayClick` also fires on an already highlighted day, which `onSelect` would unselect
+          onDayClick={(day, modifiers) => {
+            if (modifiers.disabled) return
+            onSelect(day)
+            setOpen(false)
+          }}
+          modifiers={{ visibleRange: { from: rangeStart, to: rangeEnd } }}
+          modifiersClassNames={{ visibleRange: "!bg-[#037ECC]/10 !text-[#037ECC] !font-semibold" }}
+          autoFocus
+        />
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -223,8 +319,8 @@ function CustomDateRangePicker({
             {start ? format(start, "MMM dd, yyyy") : "Start date"}
           </button>
         </PopoverTrigger>
-        <PopoverContent className="w-auto p-0 bg-white" align="end">
-          <Calendar mode="single" selected={start ?? undefined} onSelect={handleStartSelect} initialFocus />
+        <PopoverContent className="z-[70] w-auto p-0 bg-white" align="end">
+          <Calendar mode="single" captionLayout="dropdown" formatters={CALENDAR_FORMATTERS} startMonth={FIRST_SELECTABLE_MONTH} defaultMonth={start ?? undefined} selected={start ?? undefined} onSelect={handleStartSelect} autoFocus />
         </PopoverContent>
       </Popover>
 
@@ -237,8 +333,8 @@ function CustomDateRangePicker({
             {end ? format(end, "MMM dd, yyyy") : "End date"}
           </button>
         </PopoverTrigger>
-        <PopoverContent className="w-auto p-0 bg-white" align="end">
-          <Calendar mode="single" selected={end ?? undefined} onSelect={handleEndSelect} disabled={start ? { before: start } : undefined} initialFocus />
+        <PopoverContent className="z-[70] w-auto p-0 bg-white" align="end">
+          <Calendar mode="single" captionLayout="dropdown" formatters={CALENDAR_FORMATTERS} startMonth={FIRST_SELECTABLE_MONTH} defaultMonth={end ?? undefined} selected={end ?? undefined} onSelect={handleEndSelect} disabled={start ? { before: start } : undefined} autoFocus />
         </PopoverContent>
       </Popover>
     </div>

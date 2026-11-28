@@ -1,9 +1,10 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Sheet, Loader2, AlertTriangle, Maximize2, Minimize2, X, FileDown, Pencil } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
+import { ChartPrintContext, waitForPrintLayout } from "@/components/data-collection-chart/print-layout"
 import { useClientServicePlanConfiguration } from "../../service-plan/hooks/useClientServicePlanConfiguration"
 import { useTypeEventCatalog } from "@/lib/modules/service-plans/hooks/use-type-event-catalog"
 import { getClientServicePlanCategoryItems } from "@/lib/modules/client-service-plan/services/client-service-plan.service"
@@ -260,6 +261,7 @@ function DataCollectionView({ clientId, clientServicePlanId, appointmentId, appo
     if (!exportRef.current || isExporting) return
     setIsExporting(true)
     try {
+      await waitForPrintLayout()
       const itemName = activeItem?.itemName ?? "DataCollection"
       const categoryName = activeCategory?.categoryName ?? ""
       const url = await exportElementToPdf(exportRef.current, {
@@ -403,6 +405,7 @@ function DataCollectionView({ clientId, clientServicePlanId, appointmentId, appo
 
           {/* Active Item Content Area */}
           {activeItem && (
+            <ChartPrintContext.Provider value={isExporting}>
             <div ref={exportRef} className="rounded-2xl border border-slate-200 bg-white shadow-sm p-6">
               <div className="flex items-start justify-between gap-4 mb-4">
                 <button
@@ -486,7 +489,8 @@ function DataCollectionView({ clientId, clientServicePlanId, appointmentId, appo
                   </Button>
                 </div>
               ) : (
-                <>
+                // Keyed by item: a datasheet never carries entries or ranges over to another item
+                <Fragment key={activeItem.id}>
                   {/* Collection UI — varies by type */}
                   {categoryTypeName === "Frequency/Count" || categoryTypeName === "Frequency" ? (
                     <FrequencyDatasheet clientId={clientId} activeItem={activeItem} categoryTypeName={categoryTypeName} dcConfig={dcConfig} appointmentId={appointmentId} appointmentDate={appointmentDate} onItemsReload={reloadItems} />
@@ -513,9 +517,10 @@ function DataCollectionView({ clientId, clientServicePlanId, appointmentId, appo
                       </p>
                     </div>
                   )}
-                </>
+                </Fragment>
               )}
             </div>
+            </ChartPrintContext.Provider>
           )}
       {/* PDF Viewer */}
       {exportPdfUrl && (

@@ -13,7 +13,7 @@
 | Service Plan | `/my-company/service-plans` | `/clients/[id]/service-plan/[spId]` y `/clients/[id]/configuration` | — |
 | Config Data Collection | `DataCollectionDrawer` + `DataCollectionForm` | `ClientDataCollectionDrawer` + `ClientDataCollectionForm` (SP) / `ClientDataCollectionModal` (configuration) | — |
 | Config del gráfico | `ChartCollapsibleSection` (5 tabs) | mismo componente, embebido | — |
-| Render del gráfico con datos | ❌ no existe | `datasheets/*Chart.tsx` (Frequency, Rate, Percentage, Duration) | `SessionItemChartPanel` |
+| Render del gráfico con datos | ❌ no existe | `components/data-collection-chart/` (datasheets y `/clients/[id]/charts`) | `SessionItemChartPanel` (mismo componente) |
 | Captura de datos | ❌ | `DataCollectionContent` → datasheets | forms 97153 / 97156 |
 
 **Regla mental:** la **compañía define la plantilla** (tipo de DC, niveles, apariencia del chart).
@@ -131,77 +131,78 @@ cliente (con `as any` en `control/setValue/getValues` por el tipado de schema di
 
 ---
 
-## 3. Renderizado del gráfico con datos reales (solo cliente)
+## 3. Renderizado del gráfico con datos reales (solo cliente) — actualizado 2026-11-28
 
-Todo vive en `app/(app)/clients/[id]/configuration/components/datasheets/`.
+Hay **un solo modelo y un solo componente** para las tres pantallas. No crear gráficas por tipo:
+las diferencias entre tipos viven en `metric.ts`.
 
-### 3.1 Piezas
+### 3.1 Modelo (`lib/modules/data-collection-chart/`, sin React salvo los hooks)
 
 | Archivo | Rol |
 |---|---|
-| `useChartDateRange.ts` | Rango y navegación: presets `1W/2W/1M/3M/6M`, interval, prev/next/today |
-| `useChartData.ts` | Fusiona baselines + valores API + ediciones en grilla → puntos diarios → agrega |
-| `aggregate-chart-data.ts` | Agregación WEEKLY/MONTHLY/YEARLY con TOTAL o AVERAGE |
-| `FrequencyChart.tsx` | Gráfico principal (Recharts `ComposedChart`) — el más completo |
-| `RateChart` / `PercentageChart` / `DurationChart` | Variantes por tipo de DC |
-| `ChartDateRangeToolbar.tsx` | Toolbar de rango/interval |
-| `*Datasheet.tsx` + `use*Datasheet.ts` | Tabla de captura por tipo |
-| `OnsiteCollectionGrid.tsx` | Contador en vivo (método On-site) |
+| `metric.ts` | Reglas por tipo: cómo se grafica un registro y un baseline, agregación, unidad, eje |
+| `build-chart-model.ts` | Registros + grilla + baselines + STOs → columnas, líneas de fase, objetivo, env. changes, tendencia, resumen |
+| `inputs.ts` | Adaptadores de las grillas de datasheet y baselines editados |
+| `appearance.ts` | Configuración del chart del service plan → colores, ejes, puntos, línea de objetivo |
+| `effective-config.ts` | Qué configuración manda (item solo si su type difiere del de la categoría) |
+| `periods.ts` · `phases.ts` · `trend.ts` · `objectives.ts` · `evaluation.ts` | Períodos, línea Treatment, tendencia, objetivo activo y su evaluación |
+| `use-data-collection-chart.ts` · `use-level-config.ts` | Hooks: valores, citas (Rate) y configuración |
 
-### 3.2 Lógica clave de `FrequencyChart`
+### 3.2 UI
 
-- **Fase Baseline vs Treatment:** `treatmentStartDate` = `startDate` del **primer STO** (objetivo).
-  Toda fecha **anterior** a ese día se pinta como baseline (línea roja `baselineValue`);
-  desde ese día en adelante es treatment (línea azul `occurrences`).
-- **Marcadores:** línea vertical negra “Treatment”; líneas grises por inicio/fin de cada STO;
-  `ReferenceArea` con etiqueta `STO#n`; línea horizontal punteada verde del objetivo
-  (`objectives[0].valueSmartCriteria`).
-- **Environmental changes:** cada entrada con nota dibuja una línea vertical punteada teal + tooltip.
-- **Eje Y:** rango dinámico `max(suggestedMax, dataMax)` con step 2/5/10/20 según magnitud.
-- **Trend footer:** regresión lineal (`linearRegression`) → Increasing (rojo) / Decreasing (verde) /
-  Stable (ámbar) + slope/intercept. Solo cuenta puntos de treatment (≥2).
-- **Scroll horizontal** cuando hay >60 puntos diarios (>30 agregados).
+- `components/data-collection-chart/` → `DataCollectionChart` (leyenda, plot, aviso, tendencia, lista de env. changes).
+- `datasheets/DatasheetChart.tsx` → toolbar + banner + Export PDF, usado por las cinco datasheets.
+- `datasheets/useChartDateRange.ts`, `ChartDateRangeToolbar.tsx`, `ActiveObjectiveBanner.tsx`.
 
-### 3.3 Flujo de datos en `useChartData`
+### 3.3 Reglas vigentes
 
-Prioridad por fecha: **edición en grilla > valor API (`/client-data-collection`) > baseline**.
-En fase treatment la edición solo gana si `occurrences > 0`.
+- Una serie por fase, y la línea de datos **nunca cruza** el cambio de fase:
+  **baseline** = baselines configurados (`show !== false`) y lo recolectado antes del inicio del primer STO;
+  **treatment** = datos recolectados desde ese día. En un día con baseline configurado se grafica el baseline
+  y el dato recolectado solo aparece en el tooltip.
+- Un **0 guardado es un dato** y se grafica. En Frequency, Rate y Percentage una celda en 0 sin registro cuenta como vacía.
+- Prioridad por día: valor en pantalla > registro guardado.
+- El primer día de tratamiento conserva su columna aunque el rango empiece después, y su valor se pide aparte.
+- Semanal/mensual: Percentage, Time-sampling y Rate **promedian**; Frequency y Duration usan el weekly value (total o promedio).
+- Time-sampling: el registro es la **cantidad de intervalos "+"** y se grafica como %. El baseline usa Daily Average %.
+- Rate: ocurrencias / duración de la cita; sin duración el día no se grafica y se avisa.
+- Baselines: `normalizedValue` si backend lo envía; un valor editado en la grilla manda.
+- Línea Treatment en el inicio del primer STO. En vistas agrupadas, un período con baseline y tratamiento
+  se parte en dos columnas (`BL …` y la normal) para que la línea quede entre ambas.
+- **Objetivo (`evaluation.ts`)**: Met / Not met se calcula sobre el último período **terminado y completo**
+  dentro del rango y del objetivo, según su período (día/semana/mes), igual en todas las vistas.
+  Semana domingo–sábado. Los períodos sin datos no se evalúan.
+- Línea de objetivo solo para el STO abierto y cuando la escala coincide: en totales, solo en la vista del
+  mismo período; en promedios, en todas.
+- **Rate** no muestra línea ni Met / Not met (la meta está en ocurrencias y la gráfica en ocurrencias/tiempo).
+- Export PDF: la gráfica se dibuja sin scroll (`components/data-collection-chart/print-layout.ts`).
+- Rangos largos: el scroll abre en el último dato y el eje Y queda fijo (`FixedYAxis`).
+- Semanal/mensual: un período sin terminar o cortado por el rango se marca con `*` y punto punteado.
+- Un salto de fechas entre los baselines fijados y el rango se marca con `//` en el eje.
+- Marcas: Treatment sólida negra · fase STO discontinua gris · environmental change punteada teal ·
+  objetivo raya-punto con la etiqueta fuera del área. Las píldoras van encima del área de datos.
+- Sin datos en el rango se muestra un mensaje en lugar de ejes vacíos.
+- Monthly muestra el año completo y deshabilita los presets; Custom parte del rango visible.
+- El rótulo del rango abre un calendario para saltar a cualquier fecha (sin pasar de hoy / fecha de sesión).
+  Cambiar de preset conserva el período que se está viendo; "Today" vuelve.
+- Tendencia: regresión por día calendario, dentro de la ventana del objetivo activo.
+- Config del chart: se aplica todo menos `interval` (lo elige quien mira) y los datasets `Tags` / `Sessions (count)` (sin datos).
 
 ---
 
 ## 4. El gráfico dentro de la Session Note (`SessionItemChartPanel`)
 
-Archivo: `app/(app)/session-note/components/SessionItemChartPanel.tsx` (525 líneas, commit `74d6114`).
-Usado por **97153** (`SessionNoteForm.tsx:256`) y **97156** (`SessionNote97156Form.tsx:248`).
+Usado por **97153** y **97156**, al lado de cada categoría; modo fullscreen con `Esc`.
+Rango `2W` anclado en la fecha de la sesión. Usa `useDataCollectionChart` + `DataCollectionChart`
+con el valor que se está escribiendo como dato en vivo.
 
-### 4.1 Comportamiento
-
-- Se renderiza **al lado de cada CategoryCard** en un grid de 2 columnas.
-- **Modo compacto** (por defecto): mini `ComposedChart` de 120px con dos líneas
-  (baseline `#DC2626` / treatment `#037ECC`), tabs de items abajo y punto verde en items con valor.
-- **Modo fullscreen** (`Maximize2`, salir con `Esc`): reutiliza `ChartDateRangeToolbar` + `FrequencyChart`
-  completo, con toda la lógica de STO/objetivo/env-changes.
-- **Live badge** verde pulsante cuando el item tiene valor en el formulario.
-- El item activo se sincroniza en ambos sentidos: click/focus en el input del `CategoryCard`
-  ↔ tabs del panel (`activeChartItems[categoryId]`).
-
-### 4.2 Rango del gráfico
-
-`useChartDateRange("2W", firstBaselineDate)` — se ancla en la **fecha del primer baseline** y
-`computeOptimalPreset` sube el preset automáticamente (1W→6M) para que el rango cubra baseline→hoy.
-
-### 4.3 Persistencia — ⚠️ punto importante
-
-El valor del item se puede guardar por **dos caminos distintos**:
+### 4.1 Persistencia — ⚠️ dos caminos
 
 1. **Guardado de la nota** → `PUT /appointment/note` (o `/97156`) con `dataCollectionItems[]`.
-2. **Botón “Save to Chart”** del panel → `PUT /client-data-collection` directo
-   (`upsertClientDataCollectionValue`), usando `appointmentId` + fecha del `serviceDetails.date`.
+2. **"Save to Chart"** → `PUT /client-data-collection` directo, con `appointmentId` + fecha del servicio.
 
-El botón aparece solo si `hasPendingChanges` (valor o env-change distintos al registro guardado
-para esa fecha). Tras guardar hace `refetch()` y muestra estado “saved” 2s.
-**Riesgo a revisar:** dos fuentes de verdad para el mismo dato; si el backend no deduplica por
-(`item`, `fecha`, `appointment`) puede haber inconsistencias o doble registro.
+El botón aparece cuando el valor o la nota difieren del registro guardado de ese día.
+Si backend no deduplica por (item, fecha, appointment) puede haber inconsistencias.
 
 ---
 
@@ -341,9 +342,7 @@ Ver §5.5. En `page.tsx` se agregó el branch `is97156` y el `SessionNote97156Fo
    o hay que borrar el código muerto.
 2. **`useClientServicePlanConfiguration`**: el `useEffect` de carga inicial depende solo de `[spId]`,
    no de `appointmentId`. Si el `appointmentId` cambia sin remount, las categorías no se re-filtran.
-3. **`SessionItemChartPanel` → `ItemChartView`**: los `useMemo` de `treatmentStart` y `miniData` están
-   **dentro del `if (compact)`** → viola las Rules of Hooks. Hoy no rompe porque `compact` es fijo por
-   instancia, pero es frágil y lo marcará el linter.
+3. *(Resuelto 2026-11-28 con el rediseño del gráfico.)*
 4. **Doble persistencia del valor de data collection** (nota vs “Save to Chart”) — ver §4.3.
 5. **Ruteo por `includes()`** del billing code: un código tipo `97156-XP` entra por el mismo branch.
    Verificar si los códigos XP de supervisión deben ir a otro formulario.

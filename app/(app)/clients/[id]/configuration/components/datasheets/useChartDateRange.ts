@@ -83,8 +83,13 @@ interface UseChartDateRangeResult {
   goToPrev: () => void
   goToNext: () => void
   goToToday: () => void
+  /** Shows the window that holds the given date, keeping the preset */
+  goToDate: (date: Date) => void
+  /** Visible range and latest date that can be chosen */
+  rangeStart: Date
+  rangeEnd: Date
+  maxDate: Date
   isAtToday: boolean
-  tickInterval: number
   interval: ChartInterval
   setInterval: (interval: ChartInterval) => void
   /** Whether range presets are disabled (e.g., Monthly uses full year) */
@@ -153,7 +158,7 @@ export function useChartDateRange(
   const presetsDisabled = isMonthlyFullYear
 
   // Baselines older than the window are NOT part of the range: they are drawn anyway, as a
-  // pinned prefix, by the chart itself (see FrequencyChart / useChartData).
+  // pinned prefix, by the chart itself (see lib/modules/data-collection-chart).
   const range = useMemo(() => {
     if (isCustom && customStart && customEnd) {
       return { start: customStart, end: customEnd }
@@ -188,15 +193,19 @@ export function useChartDateRange(
 
   const setPreset = useCallback((p: ChartRangePreset) => {
     if (presetsDisabled && p !== "Custom") return
+    // Custom starts from the dates on screen: picking it must not bring back an older selection
+    if (p === "Custom" && preset !== "Custom") {
+      setCustomStart(range.start)
+      setCustomEnd(range.end)
+    }
     setPresetState(p)
     if (p !== "Custom") {
-      setAnchor(endAnchor)
       // 1W or 2W → auto-select Daily (weekly aggregation doesn't make sense for 1-2 weeks)
       if ((p === "1W" || p === "2W") && interval !== ChartInterval.DAILY) {
         setIntervalState(ChartInterval.DAILY)
       }
     }
-  }, [endAnchor, presetsDisabled, interval])
+  }, [presetsDisabled, preset, interval, range])
 
   const goToPrev = useCallback(() => {
     if (isCustom) return
@@ -218,13 +227,24 @@ export function useChartDateRange(
     setAnchor(endAnchor)
   }, [endAnchor])
 
+  const goToDate = useCallback(
+    (date: Date) => {
+      if (isCustom) return
+      const target = startOfDayCopy(date)
+      // Same limit as the arrows: nothing past the anchor
+      setAnchor(target.getTime() > endAnchor.getTime() ? endAnchor : target)
+    },
+    [isCustom, endAnchor],
+  )
+
   const setCustomRange = useCallback((start: Date, end: Date) => {
     setCustomStart(startOfDayCopy(start))
     setCustomEnd(startOfDayCopy(end))
     setPresetState("Custom")
-  }, [])
-
-  const tickInterval = 0
+    // Going back to a preset keeps looking at the end of the custom period
+    const last = startOfDayCopy(end)
+    setAnchor(last.getTime() > endAnchor.getTime() ? endAnchor : last)
+  }, [endAnchor])
 
   const setInterval = useCallback((i: ChartInterval) => {
     setIntervalState(i)
@@ -237,10 +257,9 @@ export function useChartDateRange(
       const minIdx = presetOrder.indexOf(minPreset)
       if (currentIdx < minIdx) {
         setPresetState(minPreset)
-        setAnchor(endAnchor)
       }
     }
-  }, [preset, endAnchor, isCustom])
+  }, [preset, isCustom])
 
   return {
     preset,
@@ -252,8 +271,11 @@ export function useChartDateRange(
     goToPrev,
     goToNext,
     goToToday,
+    goToDate,
+    rangeStart: range.start,
+    rangeEnd: range.end,
+    maxDate: endAnchor,
     isAtToday,
-    tickInterval,
     interval,
     setInterval,
     presetsDisabled,

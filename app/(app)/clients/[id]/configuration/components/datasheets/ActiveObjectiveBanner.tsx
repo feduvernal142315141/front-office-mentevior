@@ -1,21 +1,16 @@
 "use client"
 
-import { useMemo } from "react"
 import { Target } from "lucide-react"
 import { cn } from "@/lib/utils"
+import {
+  normalizeObjectiveStatus,
+  objectiveStoLabel,
+  resolveActiveObjective,
+} from "@/lib/modules/data-collection-chart/objectives"
 import type { ClientServicePlanItemObjective } from "@/lib/types/client-service-plan.types"
 
 interface ActiveObjectiveBannerProps {
   objectives?: ClientServicePlanItemObjective[] | null
-}
-
-function normalizeStatus(status?: string): "in_progress" | "not_started" | "mastered" | null {
-  if (!status) return null
-  const n = status.replace(/[\s_-]/g, "").toLowerCase()
-  if (n === "inprogress") return "in_progress"
-  if (n === "mastered") return "mastered"
-  if (n === "notstarted") return "not_started"
-  return null
 }
 
 const STATUS_STYLES = {
@@ -43,25 +38,13 @@ const STATUS_STYLES = {
 } as const
 
 export function ActiveObjectiveBanner({ objectives }: ActiveObjectiveBannerProps) {
-  const activeObjective = useMemo(() => {
-    if (!objectives || objectives.length === 0) return null
-    // Find "In Progress" objective
-    const inProgress = objectives.find((o) => normalizeStatus(o.status) === "in_progress")
-    if (inProgress) return inProgress
-    // Fallback: first objective with a startDate
-    const withStart = objectives.filter((o) => o.startDate).sort(
-      (a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime(),
-    )
-    return withStart[0] ?? null
-  }, [objectives])
+  const activeObjective = resolveActiveObjective(objectives)
 
   if (!activeObjective) return null
 
-  const status = normalizeStatus(activeObjective.status) ?? "not_started"
+  const status = normalizeObjectiveStatus(activeObjective.status) ?? "not_started"
   const style = STATUS_STYLES[status]
-  // Extract STO number from name (e.g., "STO#3: ...")
-  const stoMatch = activeObjective.name.match(/STO#?(\d+)/i)
-  const stoLabel = stoMatch ? `STO#${stoMatch[1]}` : null
+  const stoLabel = objectiveStoLabel(activeObjective)
 
   return (
     <div className={cn("flex items-start gap-3 rounded-xl border p-3.5", style.border, style.bg)}>

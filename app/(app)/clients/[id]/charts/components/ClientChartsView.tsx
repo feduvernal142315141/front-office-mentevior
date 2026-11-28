@@ -13,6 +13,10 @@ import {
   getClientServicePlanCategoryItems,
 } from "@/lib/modules/client-service-plan/services/client-service-plan.service"
 import { useClientDataCollectionValuesByCategory } from "@/lib/modules/client-service-plan/hooks/use-client-data-collection-values-by-category"
+import { useClientAppointments } from "@/lib/modules/schedules/hooks/use-client-appointments"
+import { resolveChartMetricKind } from "@/lib/modules/data-collection-chart/metric"
+import { useCategoryLevelConfig } from "@/lib/modules/data-collection-chart/use-level-config"
+import type { ClientDataCollectionRecord } from "@/lib/types/client-data-collection.types"
 import { useTypeEventCatalog } from "@/lib/modules/service-plans/hooks/use-type-event-catalog"
 import type {
   ClientServicePlanCategoryMappedItem,
@@ -23,6 +27,8 @@ import type { ChartInterval } from "@/lib/modules/service-plans/constants/chart.
 import { ChartDateRangeToolbar } from "../../configuration/components/datasheets/ChartDateRangeToolbar"
 import { useChartDateRange } from "../../configuration/components/datasheets/useChartDateRange"
 import { EmptyChartsCard, ReadOnlyItemChart } from "./ReadOnlyItemChart"
+
+const NO_RECORDS: ClientDataCollectionRecord[] = []
 
 interface CategoryWithItems {
   category: ClientServicePlanCategorySummary
@@ -160,6 +166,10 @@ export function ClientChartsView({
           onPrev={chartRange.goToPrev}
           onNext={chartRange.goToNext}
           onToday={chartRange.goToToday}
+          rangeStart={chartRange.rangeStart}
+          rangeEnd={chartRange.rangeEnd}
+          maxDate={chartRange.maxDate}
+          onDateSelect={chartRange.goToDate}
           customStart={chartRange.customStart}
           customEnd={chartRange.customEnd}
           onCustomRangeChange={chartRange.setCustomRange}
@@ -203,12 +213,12 @@ export function ClientChartsView({
       {activeGroup && (
         <CategoryChartsSection
           key={activeGroup.category.id}
+          clientId={clientId}
           category={activeGroup.category}
           items={activeGroup.items}
           typeEventMap={typeEventMap}
           chartDays={chartRange.chartDays}
           interval={chartRange.interval}
-          tickInterval={chartRange.tickInterval}
           fetchStart={fetchStart}
           fetchEnd={fetchEnd}
           onOpen={openDataCollection}
@@ -219,12 +229,12 @@ export function ClientChartsView({
 }
 
 interface CategoryChartsSectionProps {
+  clientId: string
   category: ClientServicePlanCategorySummary
   items: ClientServicePlanCategoryMappedItem[]
   typeEventMap: Map<string, { name: string }>
   chartDays: Date[]
   interval: ChartInterval
-  tickInterval: number
   fetchStart: string
   fetchEnd: string
   onOpen: () => void
@@ -235,12 +245,12 @@ interface CategoryChartsSectionProps {
  * y no vuelven a pegarle al endpoint por item.
  */
 function CategoryChartsSection({
+  clientId,
   category,
   items,
   typeEventMap,
   chartDays,
   interval,
-  tickInterval,
   fetchStart,
   fetchEnd,
   onOpen,
@@ -250,6 +260,18 @@ function CategoryChartsSection({
     fetchStart,
     fetchEnd,
   )
+  const categoryConfig = useCategoryLevelConfig(category.id)
+  const typeNameOf = (item: ClientServicePlanCategoryMappedItem) =>
+    typeEventMap.get(item.dataCollection?.typeEventCatalogId || category.typeEventCatalogId || "")?.name ??
+    category.typeEventCatalogName ??
+    ""
+  // One request for the whole category, and only when some item is a Rate
+  const hasRate = items.some((item) => resolveChartMetricKind(typeNameOf(item)) === "rate")
+  const appointments = useClientAppointments({
+    clientId: hasRate ? clientId : "",
+    dateFrom: fetchStart,
+    dateTo: fetchEnd,
+  })
 
   return (
     <section>
@@ -271,30 +293,21 @@ function CategoryChartsSection({
         <EmptyChartsCard message={`No items in ${category.categoryName}.`} />
       ) : (
         <div className="flex flex-col gap-4">
-          {items.map((item) => {
-            const typeId = item.dataCollection?.typeEventCatalogId || category.typeEventCatalogId
-            const methodName =
-              typeEventMap.get(typeId ?? "")?.name ?? category.typeEventCatalogName ?? ""
-
-            return (
-              <ReadOnlyItemChart
-                key={item.id}
-                itemId={item.id}
-                itemName={item.itemName}
-                collectionMethodName={methodName}
-                unitOfTime={item.dataCollection?.unitOfTime}
-                baselines={item.baseline}
-                objectives={item.objetive}
-                chartDays={chartDays}
-                interval={interval}
-                tickInterval={tickInterval}
-                environmentalChanges={item.environmentalChanges}
-                preloadedRecords={recordsByItemId.get(item.id) ?? []}
-                preloadedLoading={isLoading}
-                onOpen={onOpen}
-              />
-            )
-          })}
+          {items.map((item) => (
+            <ReadOnlyItemChart
+              key={item.id}
+              item={item}
+              collectionMethodName={typeNameOf(item)}
+              categoryTypeId={category.typeEventCatalogId}
+              categoryConfig={categoryConfig.config}
+              chartDays={chartDays}
+              interval={interval}
+              records={recordsByItemId.get(item.id) ?? NO_RECORDS}
+              appointments={appointments.appointments}
+              isLoading={isLoading || categoryConfig.isLoading || appointments.isLoading}
+              onOpen={onOpen}
+            />
+          ))}
         </div>
       )}
     </section>

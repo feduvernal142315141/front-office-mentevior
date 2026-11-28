@@ -1,6 +1,5 @@
 "use client"
 
-import { ExportableChart } from "./ExportableChart"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   BarChart3, Hash, FileText, Clock,
@@ -14,19 +13,16 @@ import { updateBaselineValues } from "@/lib/modules/client-service-plan/services
 import { useClientDataCollectionValues } from "@/lib/modules/client-service-plan/hooks/use-client-data-collection-values"
 import { useClientAppointments } from "@/lib/modules/schedules/hooks/use-client-appointments"
 import { upsertClientDataCollectionValue } from "@/lib/modules/client-service-plan/services/client-data-collection-values.service"
-import { ServicePlanValueType, ServicePlanUnitOfTime } from "@/lib/modules/service-plans/constants/service-plan-data-collection.enums"
+import { ServicePlanUnitOfTime } from "@/lib/modules/service-plans/constants/service-plan-data-collection.enums"
 import { useFrequencyDatasheet } from "./useFrequencyDatasheet"
-import { computeHiddenDayKeys } from "./chart-gaps"
-import { useChartDateRange } from "./useChartDateRange"
-import { useChartData } from "./useChartData"
-import { ChartDateRangeToolbar } from "./ChartDateRangeToolbar"
 import { getDateKey, parseLocalDate } from "./frequency-datasheet.types"
-import { RateChart } from "./RateChart"
 import { buildBaselineDurationMap, getSessionDurationInUnit, unitOfTimeLabel } from "./rate-datasheet.types"
 import {
-  DatasheetGridFrame, DatasheetHeader, RowLabel, NoteButton, SaveBar, EnvironmentalChangesLegend, AnimatePresence,
+  DatasheetGridFrame, DatasheetHeader, RowLabel, NoteButton, SaveBar, AnimatePresence,
 } from "./shared-datasheet-components"
-import { ActiveObjectiveBanner } from "./ActiveObjectiveBanner"
+import { DatasheetChart } from "./DatasheetChart"
+import { appointmentsForDates } from "./appointments-for-dates"
+import { editedBaselineValues, liveFromCounts } from "@/lib/modules/data-collection-chart/inputs"
 import { useModulePermissions } from "@/lib/hooks/use-module-permissions"
 import { PermissionModule } from "@/lib/utils/permissions-new"
 
@@ -177,8 +173,13 @@ export function RateDatasheet({ clientId, activeItem, categoryTypeName, dcConfig
     if (changedKeys.length === 0) return
     setDcSaveState("saving")
     try {
+      const appointmentsByDate = await appointmentsForDates(
+        clientId,
+        changedKeys,
+        clientAppointments.appointmentsByDate,
+      )
       const promises = changedKeys.map((dateKey) => {
-        const appointment = clientAppointments.appointmentsByDate.get(dateKey)
+        const appointment = appointmentsByDate.get(dateKey)
         const resolvedAppointmentId = appointmentId ?? appointment?.id ?? null
         const entry = ds.getEntry(dateKey)
         return upsertClientDataCollectionValue({
@@ -197,41 +198,14 @@ export function RateDatasheet({ clientId, activeItem, categoryTypeName, dcConfig
       setDcSaveState("success")
       setTimeout(() => setDcSaveState("idle"), 1500)
     } catch { setDcSaveState("idle") }
-  }, [ds, clientAppointments.appointmentsByDate, activeItem.id, dcValues, onItemsReload])
+  }, [clientId, ds, clientAppointments.appointmentsByDate, activeItem.id, dcValues, onItemsReload])
 
-  // Chart
-  const chartRange = useChartDateRange("1W")
-  // Dates backed by a saved data collection record — never plotted as baseline
-  const collectedDateKeys = useMemo(
-    () => new Set(dcValues.records.map((rec) => rec.date.slice(0, 10))),
-    [dcValues.records],
+  // Chart: what the grid shows right now, including unsaved edits
+  const chartLive = useMemo(
+    () => liveFromCounts(ds.entries, dcValues.records, activeItem.baseline),
+    [ds.entries, dcValues.records, activeItem.baseline],
   )
-
-  // Days the chart must skip: every empty day (baseline dates and phase markers survive)
-  const chartHiddenDayKeys = useMemo(
-    () => computeHiddenDayKeys({
-      chartDays: chartRange.chartDays,
-      hasData: (key) => (ds.entries[key]?.occurrences ?? 0) > 0,
-      baselines: activeItem.baseline,
-      objectives: activeItem.objetive,
-    }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [chartRange.chartDays, ds.entries, activeItem.baseline, activeItem.objetive],
-  )
-
-  const aggregationMethod = dcConfig?.weeklyDailyValue ?? ServicePlanValueType.TOTAL
-
-  const chartData = useChartData({
-    clientServicePlanCategoryItemId: activeItem.id,
-    chartDays: chartRange.chartDays,
-    interval: chartRange.interval,
-    aggregationMethod,
-    baselines: activeItem.baseline,
-    baselineDurationByDate,
-    objectives: activeItem.objetive,
-    gridEntries: ds.entries,
-    collectedDateKeys,
-  })
+  const chartBaselineEdits = editedBaselineValues(ds.getChangedBaselines(), activeItem.baseline)
 
   const dcStatusByDate = useMemo(() => {
     const map = new Map<string, string>()
@@ -425,27 +399,15 @@ export function RateDatasheet({ clientId, activeItem, categoryTypeName, dcConfig
       </AnimatePresence>
 
       {/* Chart */}
-      <div className="space-y-3">
-        <ChartDateRangeToolbar preset={chartRange.preset} rangeLabel={chartRange.rangeLabel} isAtToday={chartRange.isAtToday} interval={chartRange.interval} presetsDisabled={chartRange.presetsDisabled} onPresetChange={chartRange.setPreset} onIntervalChange={chartRange.setInterval} onPrev={chartRange.goToPrev} onNext={chartRange.goToNext} onToday={chartRange.goToToday} customStart={chartRange.customStart} customEnd={chartRange.customEnd} onCustomRangeChange={chartRange.setCustomRange} />
-        <ActiveObjectiveBanner objectives={activeItem.objetive} />
-        <ExportableChart
-          itemName={activeItem.itemName}
-          rangeLabel={chartRange.rangeLabel}
-          fileName={`${activeItem.itemName} - ${categoryTypeName ?? "Chart"}.pdf`}
-        >
-          <RateChart
-          environmentalChanges={activeItem.environmentalChanges}
-          weekDays={ds.weekDays} entries={ds.entries} dcConfig={dcConfig}
-          chartDays={chartRange.chartDays} tickInterval={chartRange.tickInterval}
-          itemBaselines={activeItem.baseline} itemObjectives={activeItem.objetive}
-          gapDateKeys={chartHiddenDayKeys} collectedDateKeys={collectedDateKeys} aggregatedData={chartData.aggregatedPoints}
-          interval={chartRange.interval}
-          appointmentsByDate={clientAppointments.appointmentsByDate}
-          unitOfTime={unitOfTime}
-          baselineDurationByDate={baselineDurationByDate}
-        />
-        </ExportableChart>
-      </div>
+      <DatasheetChart
+        clientId={clientId}
+        activeItem={activeItem}
+        typeName={categoryTypeName ?? ""}
+        dcConfig={dcConfig}
+        savedRecords={dcValues.records}
+        live={chartLive}
+        baselineEdits={chartBaselineEdits}
+      />
 
       {/* Footer */}
       <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white shadow-sm px-5 py-3.5">
@@ -472,7 +434,6 @@ export function RateDatasheet({ clientId, activeItem, categoryTypeName, dcConfig
         )}
       </div>
 
-      <EnvironmentalChangesLegend entries={ds.entries} display={activeItem.environmentalChanges} />
     </div>
   )
 }

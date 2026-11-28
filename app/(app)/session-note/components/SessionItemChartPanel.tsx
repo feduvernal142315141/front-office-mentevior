@@ -1,26 +1,28 @@
 "use client"
 
 import { useState, useMemo, useEffect, useCallback } from "react"
-import { format, startOfMonth, endOfMonth, eachDayOfInterval } from "date-fns"
+import { format } from "date-fns"
 import { BarChart3, Loader2, Maximize2, Minimize2, Save, FileText } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { orderItemsByType } from "@/lib/modules/appointment-notes/utils/group-items-by-type"
-import type { AppointmentNoteCategory } from "@/lib/types/appointment-note.types"
+import type { AppointmentNoteCategory, AppointmentNoteCategoryItem } from "@/lib/types/appointment-note.types"
 import type { CategoryItemFormData } from "../hooks/useSessionNoteForm"
 import { ServicePlanValueType } from "@/lib/modules/service-plans/constants/service-plan-data-collection.enums"
 import { useClientDataCollectionValues } from "@/lib/modules/client-service-plan/hooks/use-client-data-collection-values"
 import { upsertClientDataCollectionValue } from "@/lib/modules/client-service-plan/services/client-data-collection-values.service"
-import type { ClientServicePlanItemBaseline, ClientServicePlanItemObjective } from "@/lib/types/client-service-plan.types"
+import { getAppointmentById } from "@/lib/modules/schedules/services/appointments.service"
+import { DataCollectionChart } from "@/components/data-collection-chart/DataCollectionChart"
+import { resolveEffectiveSettings, toChartDataSettings } from "@/lib/modules/data-collection-chart/effective-config"
+import { resolveChartMetricKind, roundChartValue } from "@/lib/modules/data-collection-chart/metric"
+import { useDataCollectionChart } from "@/lib/modules/data-collection-chart/use-data-collection-chart"
+import { useCategoryLevelConfig, useItemLevelConfig } from "@/lib/modules/data-collection-chart/use-level-config"
+import type { ChartMetric, ChartSummary } from "@/lib/modules/data-collection-chart/types"
+import type { DataCollectionConfig } from "@/lib/types/data-collection.types"
+import { parseLocalDate } from "@/lib/utils/date-key"
 import { useChartDateRange, type ChartRangePreset } from "@/app/(app)/clients/[id]/configuration/components/datasheets/useChartDateRange"
-import { useChartData } from "@/app/(app)/clients/[id]/configuration/components/datasheets/useChartData"
 import { ChartDateRangeToolbar } from "@/app/(app)/clients/[id]/configuration/components/datasheets/ChartDateRangeToolbar"
-import { FrequencyChart } from "@/app/(app)/clients/[id]/configuration/components/datasheets/FrequencyChart"
 import { ActiveObjectiveBanner } from "@/app/(app)/clients/[id]/configuration/components/datasheets/ActiveObjectiveBanner"
-import { EnvironmentalChangesLegend } from "@/app/(app)/clients/[id]/configuration/components/datasheets/shared-datasheet-components"
-import { getDateKey, parseLocalDate } from "@/app/(app)/clients/[id]/configuration/components/datasheets/frequency-datasheet.types"
-import { computeHiddenDayKeys } from "@/app/(app)/clients/[id]/configuration/components/datasheets/chart-gaps"
-import type { WeekEntries } from "@/app/(app)/clients/[id]/configuration/components/datasheets/frequency-datasheet.types"
 
 // ─── Public component ────────────────────────────────────────────────────────
 
@@ -46,6 +48,7 @@ export function SessionItemChartPanel({
   const effectiveItemId = activeItemId && items.some((i) => i.id === activeItemId) ? activeItemId : items[0]?.id ?? ""
   const [isFullscreen, setIsFullscreen] = useState(false)
   const selectedItem = items.find((i) => i.id === effectiveItemId) ?? items[0]
+  const { config: categoryConfig } = useCategoryLevelConfig(category.id)
 
   useEffect(() => {
     if (!isFullscreen) return
@@ -94,14 +97,12 @@ export function SessionItemChartPanel({
   const renderChart = (compact: boolean) => (
     <ItemChartView
       key={selectedItem.id}
-      itemId={selectedItem.id}
+      item={selectedItem}
+      categoryConfig={categoryConfig}
       currentValue={currentValue}
       currentEnvChange={currentEnvChange}
       appointmentDate={appointmentDate}
       appointmentId={appointmentId}
-      itemBaselines={selectedItem.baseline}
-      itemObjectives={selectedItem.objetive}
-      typeName={selectedItem.typeEventCatalogName ?? undefined}
       compact={compact}
     />
   )
@@ -172,189 +173,180 @@ export function SessionItemChartPanel({
   )
 }
 
-// ─── Shared data hook ────────────────────────────────────────────────────────
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 
-function useItemChartData(
-  itemId: string,
-  currentValue: number | null,
-  currentEnvChange: string,
-  appointmentDate: string | null,
-  chartRange: ReturnType<typeof useChartDateRange>,
-  itemBaselines?: ClientServicePlanItemBaseline[],
-  itemObjectives?: ClientServicePlanItemObjective[],
-) {
-  const parsedDateKey = useMemo(() => {
-    if (!appointmentDate) return null
-    if (/^\d{4}-\d{2}-\d{2}/.test(appointmentDate)) return appointmentDate.slice(0, 10)
-    const d = new Date(appointmentDate)
-    if (isNaN(d.getTime())) return null
-    return format(d, "yyyy-MM-dd")
-  }, [appointmentDate])
-
-  const fetchStart = useMemo(() => {
-    if (chartRange.chartDays.length === 0) return ""
-    return format(chartRange.chartDays[0], "yyyy-MM-dd")
-  }, [chartRange.chartDays])
-
-  const fetchEnd = useMemo(() => {
-    if (chartRange.chartDays.length === 0) return ""
-    return format(chartRange.chartDays[chartRange.chartDays.length - 1], "yyyy-MM-dd")
-  }, [chartRange.chartDays])
-
-  const dcValues = useClientDataCollectionValues({
-    clientServicePlanCategoryItemId: itemId,
-    startDate: fetchStart,
-    endDate: fetchEnd,
-  })
-
-  // Build entries: baselines + DC records + live session value
-  const entries = useMemo<WeekEntries>(() => {
-    const result: WeekEntries = {}
-
-    // Add baseline values as entries
-    if (itemBaselines) {
-      for (const bl of itemBaselines) {
-        // Este panel dibuja todos los tipos como conteo: usa el valor original, no normalizedValue
-        if (!bl.show || !bl.date || bl.value == null || bl.value <= 0) continue
-        const dateKey = bl.date.slice(0, 10)
-        result[dateKey] = { occurrences: bl.value, initials: "", environmentalNote: bl.environmentalChanges ?? "" }
-      }
-    }
-
-    // Add DC records (overwrite baseline if same date)
-    for (const rec of dcValues.records) {
-      const dateKey = rec.date.slice(0, 10)
-      result[dateKey] = { occurrences: rec.value, initials: "", environmentalNote: rec.environmentalChange ?? "" }
-    }
-
-    // Overlay live session value
-    if (parsedDateKey && currentValue != null) {
-      result[parsedDateKey] = { occurrences: currentValue, initials: "", environmentalNote: currentEnvChange }
-    }
-    return result
-  }, [dcValues.records, parsedDateKey, currentValue, currentEnvChange, itemBaselines])
-
-  // Dates whose value comes from data collection: saved DC records + the value being typed now.
-  // They must render as treatment even if the date also has a baseline or no STO started yet.
-  const collectedDateKeys = useMemo(() => {
-    const keys = new Set<string>()
-    for (const rec of dcValues.records) keys.add(rec.date.slice(0, 10))
-    if (parsedDateKey && currentValue != null) keys.add(parsedDateKey)
-    return keys
-  }, [dcValues.records, parsedDateKey, currentValue])
-
-  const chartData = useChartData({
-    clientServicePlanCategoryItemId: itemId,
-    chartDays: chartRange.chartDays,
-    interval: chartRange.interval,
-    aggregationMethod: ServicePlanValueType.TOTAL,
-    baselines: itemBaselines,
-    objectives: itemObjectives,
-    gridEntries: entries,
-    collectedDateKeys,
-  })
-
-  // Days the chart must skip: every empty day (baseline dates and phase markers survive)
-  const hiddenDayKeys = useMemo(
-    () => computeHiddenDayKeys({
-      chartDays: chartRange.chartDays,
-      hasData: (key) => (entries[key]?.occurrences ?? 0) > 0,
-      baselines: itemBaselines,
-      objectives: itemObjectives,
-    }),
-    [chartRange.chartDays, entries, itemBaselines, itemObjectives],
-  )
-
-  // Check if current form value differs from the saved API value for this date
-  const hasPendingChanges = useMemo(() => {
-    if (parsedDateKey == null || currentValue == null) return false
-    const savedRec = dcValues.records.find((r) => r.date.slice(0, 10) === parsedDateKey)
-    if (!savedRec) return true
-    if (savedRec.value !== currentValue) return true
-    const savedEnv = (savedRec.environmentalChange ?? "").trim()
-    const liveEnv = currentEnvChange.trim()
-    if (savedEnv !== liveEnv) return true
-    return false
-  }, [dcValues.records, parsedDateKey, currentValue, currentEnvChange])
-
-  return { entries, chartData, hiddenDayKeys, collectedDateKeys, isLoading: dcValues.isLoading, parsedDateKey, refetch: dcValues.refetch, hasPendingChanges }
+/** "YYYY-MM-DD" of the session, or null when the date can't be read */
+function toSessionDateKey(appointmentDate: string | null): string | null {
+  if (!appointmentDate) return null
+  if (/^\d{4}-\d{2}-\d{2}/.test(appointmentDate)) return appointmentDate.slice(0, 10)
+  const date = new Date(appointmentDate)
+  return isNaN(date.getTime()) ? null : format(date, "yyyy-MM-dd")
 }
 
-// ─── Range stats (mirrors the Data Collection datasheet footer) ───────────────
+/** Rate needs the client's appointments, and the note only knows the appointment */
+function useAppointmentClientId(appointmentId: string | null, enabled: boolean): string | null {
+  const [clientId, setClientId] = useState<string | null>(null)
 
-function useRangeStats(entries: WeekEntries, chartDays: Date[], preset: ChartRangePreset) {
-  return useMemo(() => {
-    let rangeTotal = 0
-    let eventsLogged = 0
-    for (const day of chartDays) {
-      const entry = entries[getDateKey(day)]
-      if (!entry) continue
-      rangeTotal += entry.occurrences ?? 0
-      if ((entry.environmentalNote ?? "").trim().length > 0) eventsLogged++
+  useEffect(() => {
+    if (!enabled || !appointmentId) return
+    let active = true
+    getAppointmentById(appointmentId)
+      .then((appointment) => {
+        if (active) setClientId(appointment?.clientId ?? null)
+      })
+      // Without it the chart reports the sessions it couldn't plot
+      .catch(() => undefined)
+    return () => {
+      active = false
     }
+  }, [appointmentId, enabled])
 
-    // Monthly average over the month of the last visible day
-    const anchor = chartDays[chartDays.length - 1] ?? new Date()
-    const monthDays = eachDayOfInterval({ start: startOfMonth(anchor), end: endOfMonth(anchor) })
-    let monthTotal = 0
-    let daysWithData = 0
-    for (const day of monthDays) {
-      const entry = entries[getDateKey(day)]
-      if (entry && entry.occurrences > 0) {
-        monthTotal += entry.occurrences
-        daysWithData++
-      }
-    }
+  return clientId
+}
 
-    return {
-      rangeTotal,
-      eventsLogged,
-      monthlyAverage: daysWithData > 0 ? monthTotal / daysWithData : 0,
-      totalLabel: preset === "1W" || preset === "2W" ? "Weekly Total" : "Monthly Total",
-    }
-  }, [entries, chartDays, preset])
+// ─── Range stats ─────────────────────────────────────────────────────────────
+
+function RangeStats({
+  summary,
+  metric,
+  preset,
+  eventsLogged,
+  compact,
+}: {
+  summary: ChartSummary
+  metric: ChartMetric
+  preset: ChartRangePreset
+  eventsLogged: number
+  compact: boolean
+}) {
+  const period = preset === "1W" || preset === "2W" ? "Weekly" : preset === "1M" ? "Monthly" : "Range"
+  // Percentages and rates can't be added up
+  const canTotal = metric.kind === "count" || metric.kind === "duration"
+  const average = summary.average == null ? "—" : `${roundChartValue(summary.average)}${metric.valueSuffix}`
+  const isTotalFirst = canTotal && metric.aggregation === ServicePlanValueType.TOTAL
+
+  return (
+    <div className={cn(
+      "flex items-center justify-between rounded-2xl border border-slate-200 bg-white shadow-sm",
+      compact ? "flex-wrap gap-y-2 px-4 py-3" : "px-5 py-3.5",
+    )}>
+      <div className={cn("flex items-center", compact ? "gap-4" : "gap-6")}>
+        {isTotalFirst && (
+          <>
+            <Stat label={`${period} Total`} value={String(roundChartValue(summary.total))} />
+            <div className="h-9 w-px bg-slate-200" />
+          </>
+        )}
+        <Stat label="Average per session" value={average} highlight />
+        <div className="h-9 w-px bg-slate-200" />
+        <Stat label="Sessions" value={String(summary.sessions)} />
+      </div>
+      {eventsLogged > 0 && (
+        <div className="flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1.5 border border-teal-200/60">
+          <FileText className="h-3.5 w-3.5 text-teal-500" />
+          <span className="text-xs font-semibold uppercase tracking-wide text-teal-600">
+            {eventsLogged} event{eventsLogged !== 1 ? "s" : ""} logged
+          </span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Stat({ label, value, highlight = false }: { label: string; value: string; highlight?: boolean }) {
+  return (
+    <div className="flex flex-col">
+      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{label}</span>
+      <span className={cn(
+        "text-xl font-bold tabular-nums leading-tight",
+        highlight ? "bg-gradient-to-r from-[#037ECC] to-[#079CFB] bg-clip-text text-transparent" : "text-slate-800",
+      )}>
+        {value}
+      </span>
+    </div>
+  )
 }
 
 // ─── Chart view (full — toolbar + objective banner + chart + stats + env changes) ─
 
 function ItemChartView({
-  itemId,
+  item,
+  categoryConfig,
   currentValue,
   currentEnvChange,
   appointmentDate,
   appointmentId,
-  itemBaselines,
-  itemObjectives,
-  typeName,
   compact,
 }: {
-  itemId: string
+  item: AppointmentNoteCategoryItem
+  categoryConfig: DataCollectionConfig | null
   currentValue: number | null
   currentEnvChange: string
   appointmentDate: string | null
   appointmentId: string | null
-  itemBaselines?: ClientServicePlanItemBaseline[]
-  itemObjectives?: ClientServicePlanItemObjective[]
-  /** Type del item: define el título del eje Y de la gráfica */
-  typeName?: string
   compact: boolean
 }) {
+  const itemId = item.id
+  const parsedDateKey = useMemo(() => toSessionDateKey(appointmentDate), [appointmentDate])
   // The session day anchors the calendar window, so the value being collected now always
   // falls inside the chart instead of outside the window.
-  const sessionDate = useMemo(() => {
-    if (!appointmentDate) return undefined
-    const parsed = /^\d{4}-\d{2}-\d{2}/.test(appointmentDate)
-      ? parseLocalDate(appointmentDate.slice(0, 10))
-      : new Date(appointmentDate)
-    return isNaN(parsed.getTime()) ? undefined : parsed
-  }, [appointmentDate])
-
+  const sessionDate = useMemo(() => (parsedDateKey ? parseLocalDate(parsedDateKey) : undefined), [parsedDateKey])
   const chartRange = useChartDateRange("2W", sessionDate)
-  const { entries, chartData, hiddenDayKeys, collectedDateKeys, isLoading, parsedDateKey, refetch, hasPendingChanges } = useItemChartData(
-    itemId, currentValue, currentEnvChange, appointmentDate, chartRange, itemBaselines, itemObjectives,
+
+  // The saved value of this session, independent of the range being browsed
+  const sessionValues = useClientDataCollectionValues({
+    clientServicePlanCategoryItemId: itemId,
+    startDate: parsedDateKey ?? "",
+    endDate: parsedDateKey ?? "",
+  })
+
+  const { config: itemConfig } = useItemLevelConfig(itemId)
+  const itemSettings = toChartDataSettings(itemConfig)
+  const settings = resolveEffectiveSettings(
+    itemSettings && { ...itemSettings, type: item.typeEventCatalogId ?? itemSettings.type },
+    toChartDataSettings(categoryConfig),
   )
 
-  const stats = useRangeStats(entries, chartRange.chartDays, chartRange.preset)
+  const typeName = item.typeEventCatalogName
+  const clientId = useAppointmentClientId(appointmentId, resolveChartMetricKind(typeName) === "rate")
+
+  // The value being typed, on top of what is saved
+  const live = useMemo(
+    () =>
+      parsedDateKey && (currentValue != null || currentEnvChange)
+        ? { [parsedDateKey]: { value: currentValue, note: currentEnvChange } }
+        : undefined,
+    [parsedDateKey, currentValue, currentEnvChange],
+  )
+  const appointmentIdByDate = useMemo(
+    () => (parsedDateKey && appointmentId ? { [parsedDateKey]: appointmentId } : undefined),
+    [parsedDateKey, appointmentId],
+  )
+
+  const chart = useDataCollectionChart({
+    itemId,
+    clientId,
+    typeName,
+    settings,
+    chartConfig: itemConfig?.chart ?? categoryConfig?.chart,
+    baselines: item.baseline,
+    objectives: item.objetive,
+    chartDays: chartRange.chartDays,
+    interval: chartRange.interval,
+    freshRecords: sessionValues.records,
+    live,
+    appointmentIdByDate,
+    compact,
+  })
+
+  // Check if current form value differs from the saved API value for this date
+  const hasPendingChanges = useMemo(() => {
+    if (parsedDateKey == null || currentValue == null || sessionValues.isLoading) return false
+    const savedRec = sessionValues.records.find((r) => r.date.slice(0, 10) === parsedDateKey)
+    if (!savedRec) return true
+    if (savedRec.value !== currentValue) return true
+    return (savedRec.environmentalChange ?? "").trim() !== currentEnvChange.trim()
+  }, [sessionValues.records, sessionValues.isLoading, parsedDateKey, currentValue, currentEnvChange])
 
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle")
 
@@ -374,7 +366,7 @@ function ItemChartView({
         value: currentValue,
         environmentalChange: currentEnvChange.trim() || null,
       })
-      await refetch()
+      await Promise.all([sessionValues.refetch(), chart.refetch()])
       setSaveState("saved")
       toast.success("Data collection value saved")
       setTimeout(() => setSaveState("idle"), 2000)
@@ -382,7 +374,7 @@ function ItemChartView({
       setSaveState("idle")
       toast.error("Failed to save value")
     }
-  }, [itemId, appointmentId, parsedDateKey, currentValue, currentEnvChange, refetch])
+  }, [itemId, appointmentId, parsedDateKey, currentValue, currentEnvChange, sessionValues, chart])
 
   return (
     <div className="space-y-3">
@@ -397,65 +389,40 @@ function ItemChartView({
         onPrev={chartRange.goToPrev}
         onNext={chartRange.goToNext}
         onToday={chartRange.goToToday}
+        rangeStart={chartRange.rangeStart}
+        rangeEnd={chartRange.rangeEnd}
+        maxDate={chartRange.maxDate}
+        onDateSelect={chartRange.goToDate}
         compact={compact}
         customStart={chartRange.customStart}
         customEnd={chartRange.customEnd}
         onCustomRangeChange={chartRange.setCustomRange}
       />
 
-      <ActiveObjectiveBanner objectives={itemObjectives} />
+      <ActiveObjectiveBanner objectives={item.objetive} />
 
-      {isLoading ? (
+      {chart.isLoading ? (
         <div className="rounded-2xl border border-slate-200 bg-white shadow-sm flex items-center justify-center py-20">
           <Loader2 className="h-5 w-5 text-[#037ECC] animate-spin" />
         </div>
       ) : (
-        <FrequencyChart
-          weekDays={[]}
-          entries={entries}
-          dcConfig={null}
-          chartDays={chartRange.chartDays}
-          gapDateKeys={hiddenDayKeys}
-          collectedDateKeys={collectedDateKeys}
-          tickInterval={chartRange.tickInterval}
-          aggregatedData={chartData.aggregatedPoints}
+        <DataCollectionChart
+          model={chart.model}
+          metric={chart.metric}
+          appearance={chart.appearance}
           interval={chartRange.interval}
-          itemBaselines={itemBaselines}
-          itemObjectives={itemObjectives}
-          typeName={typeName}
+          environmentalChanges={itemConfig?.environmentalChanges}
           compact={compact}
         />
       )}
 
-      {/* Stats footer */}
-      <div className={cn(
-        "flex items-center justify-between rounded-2xl border border-slate-200 bg-white shadow-sm",
-        compact ? "flex-wrap gap-y-2 px-4 py-3" : "px-5 py-3.5",
-      )}>
-        <div className={cn("flex items-center", compact ? "gap-4" : "gap-6")}>
-          <div className="flex flex-col">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{stats.totalLabel}</span>
-            <span className="text-xl font-bold text-slate-800 tabular-nums leading-tight">{stats.rangeTotal}</span>
-          </div>
-          <div className="h-9 w-px bg-slate-200" />
-          <div className="flex flex-col">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Monthly Average</span>
-            <span className="text-xl font-bold tabular-nums leading-tight bg-gradient-to-r from-[#037ECC] to-[#079CFB] bg-clip-text text-transparent">
-              {stats.monthlyAverage === 0 ? "—" : stats.monthlyAverage.toFixed(1)}
-            </span>
-          </div>
-        </div>
-        {stats.eventsLogged > 0 && (
-          <div className="flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1.5 border border-teal-200/60">
-            <FileText className="h-3.5 w-3.5 text-teal-500" />
-            <span className="text-xs font-semibold uppercase tracking-wide text-teal-600">
-              {stats.eventsLogged} event{stats.eventsLogged !== 1 ? "s" : ""} logged
-            </span>
-          </div>
-        )}
-      </div>
-
-      <EnvironmentalChangesLegend entries={entries} compact={compact} />
+      <RangeStats
+        summary={chart.model.summary}
+        metric={chart.metric}
+        preset={chartRange.preset}
+        eventsLogged={chart.model.environmentalChanges.length}
+        compact={compact}
+      />
 
       {/* Save bar */}
       {hasPendingChanges && (

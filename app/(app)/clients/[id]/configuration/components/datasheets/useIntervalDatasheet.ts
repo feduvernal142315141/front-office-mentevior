@@ -12,6 +12,7 @@ import {
   countPositive,
   cycleIntervalValue,
 } from "./interval-datasheet.types"
+import { mergeSavedEntries } from "./merge-saved-records"
 import { getDateKey, parseLocalDate } from "./datasheet-utils"
 
 export type RangeMode = "week" | "month" | "custom"
@@ -229,35 +230,35 @@ export function useIntervalDatasheet(
     })
   }, [countFor])
 
-  // Seed DC records from API
-  const seedDcRecords = useCallback((records: { dateKey: string; value: number; environmentalChange?: string | null }[]) => {
-    setEntries((prev) => {
-      const next = { ...prev }
-      for (const rec of records) {
-        if (baselineDateKeys.has(rec.dateKey)) continue
-        const existing = next[rec.dateKey] ?? createEmptyIntervalDayEntry(numberOfIntervals)
-        const positiveCount = Math.min(rec.value, numberOfIntervals)
-        const intervals: IntervalValue[] = Array.from({ length: numberOfIntervals }, (_, i) =>
-          i < positiveCount ? "+" : "-"
-        )
-        next[rec.dateKey] = { ...existing, intervals, numberOfIntervals, environmentalNote: rec.environmentalChange ?? existing.environmentalNote }
-      }
-      return next
-    })
+  // Read through a ref so seeding doesn't depend on (and re-run after) every saved snapshot
+  const originalDcRef = useRef(originalDcEntries)
+  originalDcRef.current = originalDcEntries
 
-    const snapshot: IntervalWeekEntries = {}
+  // Seed DC records from API; dates outside this load and unsaved edits are left as they are
+  const seedDcRecords = useCallback((records: { dateKey: string; value: number; environmentalChange?: string | null }[]) => {
+    const loaded: IntervalWeekEntries = {}
     for (const rec of records) {
       if (baselineDateKeys.has(rec.dateKey)) continue
       const positiveCount = Math.min(rec.value, numberOfIntervals)
-      const intervals: IntervalValue[] = Array.from({ length: numberOfIntervals }, (_, i) =>
+      const entry = createEmptyIntervalDayEntry(numberOfIntervals)
+      entry.intervals = Array.from({ length: numberOfIntervals }, (_, i): IntervalValue =>
         i < positiveCount ? "+" : "-"
       )
-      const entry = createEmptyIntervalDayEntry(numberOfIntervals)
-      entry.intervals = intervals
       entry.environmentalNote = rec.environmentalChange ?? ""
-      snapshot[rec.dateKey] = entry
+      loaded[rec.dateKey] = entry
     }
-    setOriginalDcEntries(snapshot)
+    const saved = originalDcRef.current
+    setEntries((current) =>
+      mergeSavedEntries({
+        current,
+        saved,
+        loaded,
+        isSame: (a, b) =>
+          (a ? countPositive(a) : 0) === (b ? countPositive(b) : 0) &&
+          (a?.environmentalNote ?? "") === (b?.environmentalNote ?? ""),
+      }),
+    )
+    setOriginalDcEntries((previous) => ({ ...previous, ...loaded }))
   }, [numberOfIntervals, baselineDateKeys])
 
   // Dirty detection

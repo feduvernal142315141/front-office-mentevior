@@ -20,6 +20,7 @@ import {
   getDateKey,
   parseLocalDate,
 } from "./frequency-datasheet.types"
+import { mergeSavedEntries } from "./merge-saved-records"
 import type { ClientServicePlanItemBaseline } from "@/lib/types/client-service-plan.types"
 import type { UpdateBaselineValueEntry } from "@/lib/modules/client-service-plan/services/client-data-collection.service"
 
@@ -406,29 +407,33 @@ export function useFrequencyDatasheet(baselines?: ClientServicePlanItemBaseline[
 
   const [originalDcEntries, setOriginalDcEntries] = useState<WeekEntries>({})
 
-  /** Seed DC records from API: sets entries + snapshot atomically so hasDcChanges stays false */
+  // Read through a ref so seeding doesn't depend on (and re-run after) every saved snapshot
+  const originalDcRef = useRef(originalDcEntries)
+  originalDcRef.current = originalDcEntries
+
+  /** Seed the loaded DC records; dates outside this load and unsaved edits are left as they are */
   const seedDcRecords = useCallback((dcDateValues: { dateKey: string; value: number; environmentalChange?: string | null }[]) => {
-    const snap: WeekEntries = {}
-    const valuesToSet: { dateKey: string; value: number; environmentalChange?: string | null }[] = []
+    const loaded: WeekEntries = {}
     for (const { dateKey, value, environmentalChange } of dcDateValues) {
       if (baselineDateKeys.has(dateKey)) continue
-      const note = environmentalChange ?? ""
-      snap[dateKey] = { occurrences: value, initials: "", environmentalNote: note }
-      valuesToSet.push({ dateKey, value, environmentalChange })
-    }
-    // Update entries and snapshot in same React batch
-    setEntries((prev) => {
-      const next = { ...prev }
-      for (const { dateKey, value, environmentalChange } of valuesToSet) {
-        next[dateKey] = {
-          occurrences: Math.max(0, Math.floor(value)),
-          initials: prev[dateKey]?.initials ?? "",
-          environmentalNote: environmentalChange ?? prev[dateKey]?.environmentalNote ?? "",
-        }
+      loaded[dateKey] = {
+        occurrences: Math.max(0, Math.floor(value)),
+        initials: "",
+        environmentalNote: environmentalChange ?? "",
       }
-      return next
-    })
-    setOriginalDcEntries(snap)
+    }
+    const saved = originalDcRef.current
+    setEntries((current) =>
+      mergeSavedEntries({
+        current,
+        saved,
+        loaded,
+        isSame: (a, b) =>
+          (a?.occurrences ?? 0) === (b?.occurrences ?? 0) &&
+          (a?.environmentalNote ?? "") === (b?.environmentalNote ?? ""),
+      }),
+    )
+    setOriginalDcEntries((previous) => ({ ...previous, ...loaded }))
   }, [baselineDateKeys])
 
   const hasDcChanges = useMemo(() => {

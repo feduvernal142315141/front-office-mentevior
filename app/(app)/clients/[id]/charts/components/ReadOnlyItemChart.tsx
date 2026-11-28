@@ -1,175 +1,79 @@
 "use client"
 
-import { plottedBaselineValue, hasNormalizedBaselineValue } from "@/lib/utils/baseline-plot-value"
-import { useMemo } from "react"
-import { format } from "date-fns"
 import { LineChart, Loader2, LockKeyhole } from "lucide-react"
 
-import { ServicePlanValueType } from "@/lib/modules/service-plans/constants/service-plan-data-collection.enums"
+import { DataCollectionChart } from "@/components/data-collection-chart/DataCollectionChart"
+import { parseClientChartConfig } from "@/lib/modules/client-service-plan/services/client-data-collection.service"
+import { resolveEffectiveSettings, toChartDataSettings } from "@/lib/modules/data-collection-chart/effective-config"
+import { resolveChartMetricKind } from "@/lib/modules/data-collection-chart/metric"
+import { useDataCollectionChart } from "@/lib/modules/data-collection-chart/use-data-collection-chart"
+import { typeIsFrequency } from "@/lib/modules/service-plans/constants/data-collection.constants"
 import type { ChartInterval } from "@/lib/modules/service-plans/constants/chart.constants"
-import {
-  typeRequiresDailyAndWeekly,
-  typeRequiresWeeklyDaily,
-  typeRequiresUnitOfTime,
-} from "@/lib/modules/service-plans/constants/data-collection.constants"
-import { useClientDataCollectionValues } from "@/lib/modules/client-service-plan/hooks/use-client-data-collection-values"
+import type { Appointment } from "@/lib/types/appointment.types"
 import type { ClientDataCollectionRecord } from "@/lib/types/client-data-collection.types"
-import type {
-  ClientServicePlanItemBaseline,
-  ClientServicePlanItemObjective,
-} from "@/lib/types/client-service-plan.types"
+import type { ClientServicePlanCategoryMappedItem } from "@/lib/types/client-service-plan.types"
+import type { DataCollectionConfig } from "@/lib/types/data-collection.types"
 
-import { useChartData } from "../../configuration/components/datasheets/useChartData"
-import { FrequencyChart } from "../../configuration/components/datasheets/FrequencyChart"
-import { DurationChart } from "../../configuration/components/datasheets/DurationChart"
 import { ActiveObjectiveBanner } from "../../configuration/components/datasheets/ActiveObjectiveBanner"
-import { computeHiddenDayKeys } from "../../configuration/components/datasheets/chart-gaps"
-import type { WeekEntries } from "../../configuration/components/datasheets/frequency-datasheet.types"
-import type { EnvironmentalChangesDisplay } from "@/lib/types/data-collection.types"
 
-/**
- * Qué renderer sabe dibujar el item sin la pantalla de captura.
- *
- * `Rate` necesita la duración de la sesión (viene de los appointments) y
- * `Percentage` los ensayos uno por uno; ninguno de los dos sale del endpoint de
- * valores recolectados, que devuelve un número por fecha. Antes que dibujar un
- * gráfico con datos que no son los suyos, esas tarjetas mandan a Data Collection.
- */
-type ChartKind = "frequency" | "duration" | "unsupported"
-
-export function resolveChartKind(collectionMethodName: string): ChartKind {
-  if (typeRequiresDailyAndWeekly(collectionMethodName)) return "duration"
-  if (typeRequiresWeeklyDaily(collectionMethodName) && !typeRequiresUnitOfTime(collectionMethodName)) {
-    return "frequency"
-  }
-  return "unsupported"
-}
-
-function unitLabelFrom(unitOfTime: string | undefined): string {
-  switch (unitOfTime) {
-    case "MINUTES":
-      return "Minutes"
-    case "HOURS":
-      return "Hours"
-    case "DAYS":
-      return "Days"
-    default:
-      return "Seconds"
-  }
+/** Types without a datasheet have no collected data to draw */
+function isChartableType(typeName: string): boolean {
+  return resolveChartMetricKind(typeName) !== "count" || typeIsFrequency(typeName)
 }
 
 interface ReadOnlyItemChartProps {
-  /** `clientServicePlanCategoryItemId` */
-  itemId: string
-  itemName: string
-  /** Nombre del método de colección resuelto del catálogo (no el UUID) */
+  item: ClientServicePlanCategoryMappedItem
+  /** Resolved name of the collection method (not the catalog id) */
   collectionMethodName: string
-  unitOfTime?: string
-  baselines?: ClientServicePlanItemBaseline[]
-  objectives?: ClientServicePlanItemObjective[]
+  categoryTypeId?: string
+  categoryConfig: DataCollectionConfig | null
   chartDays: Date[]
   interval: ChartInterval
-  tickInterval: number
-  /** Cómo eligió el proveedor ver los environmental changes de este item. */
-  environmentalChanges?: EnvironmentalChangesDisplay
-  /**
-   * Precarga desde `GET …/by-category-id`. Si se pasa (incluso `[]`), no se
-   * pide el GET por item ni en esta tarjeta ni en `useChartData`.
-   */
-  preloadedRecords?: ClientDataCollectionRecord[]
-  preloadedLoading?: boolean
+  /** Preloaded with one request per category (`…/by-category-id`) */
+  records: ClientDataCollectionRecord[]
+  /** Client appointments of the range; Rate divides by their duration */
+  appointments: Appointment[]
+  isLoading: boolean
   onOpen?: () => void
 }
 
-/**
- * Una gráfica de item, de sólo lectura. Mezcla valores recolectados del rango
- * con los baselines configurados; no edita nada.
- */
+/** Read-only chart of one item: collected values of the range plus its baselines */
 export function ReadOnlyItemChart({
-  itemId,
-  itemName,
+  item,
   collectionMethodName,
-  unitOfTime,
-  baselines,
-  objectives,
+  categoryTypeId,
+  categoryConfig,
   chartDays,
   interval,
-  tickInterval,
-  environmentalChanges,
-  preloadedRecords,
-  preloadedLoading = false,
+  records,
+  appointments,
+  isLoading,
   onOpen,
 }: ReadOnlyItemChartProps) {
-  const kind = resolveChartKind(collectionMethodName)
-  const usePreload = preloadedRecords !== undefined
-
-  const fetchStart = chartDays.length > 0 ? format(chartDays[0], "yyyy-MM-dd") : ""
-  const fetchEnd =
-    chartDays.length > 0 ? format(chartDays[chartDays.length - 1], "yyyy-MM-dd") : ""
-
-  const dcValues = useClientDataCollectionValues({
-    clientServicePlanCategoryItemId: usePreload || kind === "unsupported" ? "" : itemId,
-    startDate: usePreload || kind === "unsupported" ? "" : fetchStart,
-    endDate: usePreload || kind === "unsupported" ? "" : fetchEnd,
-  })
-
-  const records = usePreload ? preloadedRecords : dcValues.records
-  const isLoadingRecords = usePreload ? preloadedLoading : dcValues.isLoading
-
-  // Baselines configurados + valores recolectados (estos últimos pisan al baseline
-  // de la misma fecha). Sin valor en vivo: acá nadie está capturando.
-  const entries = useMemo<WeekEntries>(() => {
-    const result: WeekEntries = {}
-
-    for (const baseline of baselines ?? []) {
-      const plotted = plottedBaselineValue(baseline)
-      if (!baseline.show || !baseline.date || plotted == null || plotted <= 0) continue
-      result[baseline.date.slice(0, 10)] = {
-        occurrences: plotted,
-        initials: "",
-        environmentalNote: baseline.environmentalChanges ?? "",
-      }
-    }
-
-    for (const record of records) {
-      result[record.date.slice(0, 10)] = {
-        occurrences: record.value,
-        initials: "",
-        environmentalNote: record.environmentalChange ?? "",
-      }
-    }
-
-    return result
-  }, [baselines, records])
-
-  const collectedDateKeys = useMemo(
-    () => new Set(records.map((record) => record.date.slice(0, 10))),
-    [records],
+  const own = item.dataCollection
+  const settings = resolveEffectiveSettings(
+    own && {
+      type: own.typeEventCatalogId,
+      weeklyValue: own.weeklyValue,
+      unitOfTime: own.unitOfTime,
+      numberOfIntervals: own.recordingsNumber,
+    },
+    { ...toChartDataSettings(categoryConfig), type: categoryTypeId },
   )
 
-  const chartData = useChartData({
-    clientServicePlanCategoryItemId: kind === "unsupported" ? "" : itemId,
+  const chart = useDataCollectionChart({
+    itemId: item.id,
+    typeName: collectionMethodName,
+    settings,
+    chartConfig: parseClientChartConfig(item.chart) ?? categoryConfig?.chart,
+    baselines: item.baseline,
+    objectives: item.objetive,
     chartDays,
     interval,
-    aggregationMethod: ServicePlanValueType.TOTAL,
-    baselines,
-    objectives,
-    gridEntries: entries,
-    collectedDateKeys,
-    preloadedRecords: usePreload ? preloadedRecords : undefined,
-    preloadedLoading: usePreload ? preloadedLoading : undefined,
+    preloadedRecords: records,
+    preloadedLoading: isLoading,
+    preloadedAppointments: appointments,
   })
-
-  const hiddenDayKeys = useMemo(
-    () =>
-      computeHiddenDayKeys({
-        chartDays,
-        hasData: (key) => (entries[key]?.occurrences ?? 0) > 0,
-        baselines,
-        objectives,
-      }),
-    [chartDays, entries, baselines, objectives],
-  )
 
   return (
     <div className="flex flex-col rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -180,10 +84,8 @@ export function ReadOnlyItemChart({
         className="group flex w-full items-start justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50/70 disabled:cursor-default disabled:hover:bg-transparent"
       >
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-slate-800">{itemName}</p>
-          <p className="mt-0.5 text-xs text-slate-400">
-            {collectionMethodName || "No collection method"}
-          </p>
+          <p className="truncate text-sm font-semibold text-slate-800">{item.itemName}</p>
+          <p className="mt-0.5 text-xs text-slate-400">{collectionMethodName || "No collection method"}</p>
         </div>
         {onOpen && (
           <span className="mt-0.5 shrink-0 rounded-full border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-400 transition-colors group-hover:border-[#037ECC]/40 group-hover:text-[#037ECC]">
@@ -193,48 +95,22 @@ export function ReadOnlyItemChart({
       </button>
 
       <div className="border-t border-slate-100 px-4 py-3">
-        {kind === "unsupported" ? (
+        {!isChartableType(collectionMethodName) ? (
           <UnsupportedChart collectionMethodName={collectionMethodName} />
-        ) : isLoadingRecords || chartData.isLoading ? (
+        ) : chart.isLoading ? (
           <div className="flex items-center justify-center py-16">
             <Loader2 className="h-5 w-5 animate-spin text-[#037ECC]" />
           </div>
         ) : (
           <div className="space-y-3">
-            <ActiveObjectiveBanner objectives={objectives} />
-            {kind === "duration" ? (
-              <DurationChart
-                weekDays={[]}
-                entries={entries}
-                dcConfig={null}
-                chartDays={chartDays}
-                gapDateKeys={hiddenDayKeys}
-                collectedDateKeys={collectedDateKeys}
-                tickInterval={tickInterval}
-                aggregatedData={chartData.aggregatedPoints}
-                interval={interval}
-                itemBaselines={baselines}
-                itemObjectives={objectives}
-                unitLabel={unitLabelFrom(unitOfTime)}
-                environmentalChanges={environmentalChanges}
-              />
-            ) : (
-              <FrequencyChart
-                weekDays={[]}
-                entries={entries}
-                dcConfig={null}
-                chartDays={chartDays}
-                gapDateKeys={hiddenDayKeys}
-                collectedDateKeys={collectedDateKeys}
-                tickInterval={tickInterval}
-                aggregatedData={chartData.aggregatedPoints}
-                interval={interval}
-                itemBaselines={baselines}
-                itemObjectives={objectives}
-                environmentalChanges={environmentalChanges}
-                compact
-              />
-            )}
+            <ActiveObjectiveBanner objectives={item.objetive} />
+            <DataCollectionChart
+              model={chart.model}
+              metric={chart.metric}
+              appearance={chart.appearance}
+              interval={interval}
+              environmentalChanges={item.environmentalChanges}
+            />
           </div>
         )}
       </div>
@@ -249,10 +125,7 @@ function UnsupportedChart({ collectionMethodName }: { collectionMethodName: stri
         <LockKeyhole className="h-4 w-4" />
       </div>
       <p className="text-sm font-medium text-slate-600">
-        {collectionMethodName || "This method"} charts open in Data Collection
-      </p>
-      <p className="max-w-[240px] text-xs text-slate-400">
-        Its chart needs session data that only the data collection screen has.
+        {collectionMethodName || "This method"} has no chart yet
       </p>
     </div>
   )

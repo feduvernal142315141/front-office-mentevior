@@ -1,37 +1,11 @@
 import { ServicePlanUnitOfTime } from "@/lib/modules/service-plans/constants/service-plan-data-collection.enums"
+import { getSessionDurationInUnit } from "@/lib/modules/data-collection-chart/session-duration"
+
+export { getSessionDurationInUnit }
 
 export { getDateKey, parseLocalDate } from "./datasheet-utils"
 export type { DayEntry, WeekEntries } from "./frequency-datasheet.types"
 export { createEmptyDayEntry } from "./frequency-datasheet.types"
-
-/**
- * Calculate session duration in the given unit from appointment start/end.
- * Returns null if dates are invalid or duration is zero.
- */
-export function getSessionDurationInUnit(
-  startsAt: string,
-  endsAt: string,
-  unitOfTime: ServicePlanUnitOfTime,
-): number | null {
-  const start = new Date(startsAt)
-  const end = new Date(endsAt)
-  if (isNaN(start.getTime()) || isNaN(end.getTime())) return null
-  const diffMs = end.getTime() - start.getTime()
-  if (diffMs <= 0) return null
-
-  switch (unitOfTime) {
-    case ServicePlanUnitOfTime.SECONDS:
-      return diffMs / 1000
-    case ServicePlanUnitOfTime.MINUTES:
-      return diffMs / 1000 / 60
-    case ServicePlanUnitOfTime.HOURS:
-      return diffMs / 1000 / 60 / 60
-    case ServicePlanUnitOfTime.DAYS:
-      return diffMs / 1000 / 60 / 60 / 24
-    default:
-      return diffMs / 1000 / 60 // default to minutes
-  }
-}
 
 /**
  * Calculate rate = occurrences / session duration.
