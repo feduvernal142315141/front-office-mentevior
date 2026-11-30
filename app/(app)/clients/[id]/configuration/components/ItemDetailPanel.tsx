@@ -1234,7 +1234,7 @@ export function ItemDetailPanel({
                 </div>
 
                 <PremiumSwitch
-                  compact
+                  className="min-w-0 flex-1"
                   checked={envChanges.showLegendBelow}
                   onCheckedChange={(checked) =>
                     setEnvChanges((prev) => ({ ...prev, showLegendBelow: checked }))
