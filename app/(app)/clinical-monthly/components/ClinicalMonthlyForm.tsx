@@ -14,7 +14,6 @@ import { useClinicalMonthlyById } from "@/lib/modules/clinical-monthly/hooks/use
 import { useSaveClinicalMonthly } from "@/lib/modules/clinical-monthly/hooks/use-save-clinical-monthly"
 import { ClinicalMonthlySignatureConflictError, getClinicalMonthlyPdfUrl, signClinicalMonthly } from "@/lib/modules/clinical-monthly/services/clinical-monthly.service"
 import { CLINICAL_MONTHLY_SUMMARY_GUIDANCE } from "@/lib/constants/clinical-monthly-guidance"
-import { getNarrativeLengthState, validateNarrativeLength } from "@/lib/utils/narrative-length"
 import { MonthPicker } from "@/components/custom/MonthPicker"
 import { currentReportMonth, formatReportMonthShort, parseReportMonth } from "@/lib/utils/report-month"
 import { usePermission } from "@/lib/hooks/use-permission"
@@ -47,7 +46,6 @@ export function ClinicalMonthlyForm({ clinicalMonthlyId }: ClinicalMonthlyFormPr
   const signingRef = useRef(false)
   const [signatureError, setSignatureError] = useState(false)
   const [monthError, setMonthError] = useState<string | null>(null)
-  const [summaryError, setSummaryError] = useState<string | null>(null)
   const [previewId, setPreviewId] = useState<string | null>(null)
 
   const { clients, isLoading: clientsLoading } = useClientsByLoggedUser({ page: 0, pageSize: 200 })
@@ -99,18 +97,7 @@ export function ClinicalMonthlyForm({ clinicalMonthlyId }: ClinicalMonthlyFormPr
     }
     setMonthError(null)
 
-    // El Summary es el único contenido que escribe el usuario: sin él el reporte
-    // no aporta nada sobre lo que ya genera el PDF. Se le exige la misma
-    // extensión clínica que a los narrative de las session notes.
     const trimmedSummary = summary.trim()
-    const lengthError = validateNarrativeLength(trimmedSummary)
-    if (lengthError) {
-      setSummaryError(lengthError)
-      toast.error("Check the summary", { description: lengthError })
-      document.querySelector('[data-field="summary"]')?.scrollIntoView({ behavior: "smooth", block: "center" })
-      return null
-    }
-    setSummaryError(null)
 
     if (!isEditing && !creatorSign) {
       setSignatureError(true)
@@ -174,9 +161,9 @@ export function ClinicalMonthlyForm({ clinicalMonthlyId }: ClinicalMonthlyFormPr
 
   const isBusy = isSaving || detailLoading || isSigning
   const hasMonth = !!reportMonth
-  // Crear o guardar cambios exige cliente, período, summary y la firma del autor.
-  const canSave = !!clientId && hasMonth && getNarrativeLengthState(summary).isValid
-    && (isEditing || !!creatorSign) && !isBusy && canPersist && (!isEditing || !!clinicalMonthly)
+  // Crear o guardar cambios exige cliente, período y la firma del autor.
+  const canSave = !!clientId && hasMonth && (isEditing || !!creatorSign)
+    && !isBusy && canPersist && (!isEditing || !!clinicalMonthly)
   const canPreview = !isBusy && ((!!clinicalMonthly && !hasUnsavedChanges) || canSave)
 
   if (isEditing && detailLoading) {
@@ -298,19 +285,12 @@ export function ClinicalMonthlyForm({ clinicalMonthlyId }: ClinicalMonthlyFormPr
           <FloatingTextarea
             label="Summary"
             value={summary}
-            onChange={(v) => { setSummary(v); if (!validateNarrativeLength(v)) setSummaryError(null) }}
+            onChange={setSummary}
             onBlur={() => {}}
             guidance={CLINICAL_MONTHLY_SUMMARY_GUIDANCE}
             rows={10}
-            showLengthCounter
-            showCharacterCounter={false}
             disabled={isBusy || !canPersist}
-            hasError={!!summaryError}
-            required
           />
-          {summaryError && (
-            <p className="mt-1.5 text-xs font-medium text-red-500">{summaryError}</p>
-          )}
         </div>
       </Section>
 
