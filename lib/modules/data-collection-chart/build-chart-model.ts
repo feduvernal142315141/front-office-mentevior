@@ -1,7 +1,6 @@
 import { differenceInCalendarDays } from "date-fns"
 import { environmentalChangeLabel } from "@/lib/constants/environmental-changes"
 import { getDateKey, parseLocalDate } from "@/lib/utils/date-key"
-import { ServicePlanValueType } from "@/lib/modules/service-plans/constants/service-plan-data-collection.enums"
 import {
   combineValues,
   evaluateObjective,
@@ -114,10 +113,11 @@ export function buildChartModel(input: ChartSeriesInput): ChartModel {
     evaluation?.status === "evaluated" ? evaluation.met : null,
   )
 
-  // Averages keep their scale in every view; totals only match the objective in its own period
+  // Percentages read the same in every view. Counts and durations are written "per day/week/
+  // month", so their target only belongs to that view — even when the weekly value is an average
+  const isPercentScale = metric.kind === "percentage" || metric.kind === "interval"
   const sameScale =
-    metric.aggregation === ServicePlanValueType.AVERAGE ||
-    (!!objectivePeriod && OBJECTIVE_PERIOD_INTERVAL[objectivePeriod] === interval)
+    isPercentScale || (!!objectivePeriod && OBJECTIVE_PERIOD_INTERVAL[objectivePeriod] === interval)
   const target = isComparable ? buildTarget(activeObjective, objectivePeriod, columns, xForDate, rangeDays) : null
   const criteria = objectiveCriteriaLabel(activeObjective)
 

@@ -177,8 +177,8 @@ las diferencias entre tipos viven en `metric.ts`.
 - **Objetivo (`evaluation.ts`)**: Met / Not met se calcula sobre el último período **terminado y completo**
   dentro del rango y del objetivo, según su período (día/semana/mes), igual en todas las vistas.
   Semana domingo–sábado. Los períodos sin datos no se evalúan.
-- Línea de objetivo solo para el STO abierto y cuando la escala coincide: en totales, solo en la vista del
-  mismo período; en promedios, en todas.
+- Línea de objetivo solo para el STO abierto. Frequency y Duration: solo en la vista del período del objetivo
+  ("per week" → Weekly), aunque el Weekly Value sea Average. Percentage e Interval (en %): en todas las vistas.
 - **Rate** no muestra línea ni Met / Not met (la meta está en ocurrencias y la gráfica en ocurrencias/tiempo).
 - Export PDF: la gráfica se dibuja sin scroll (`components/data-collection-chart/print-layout.ts`).
 - Rangos largos: el scroll abre en el último dato y el eje Y queda fijo (`FixedYAxis`).

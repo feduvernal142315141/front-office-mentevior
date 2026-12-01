@@ -36,7 +36,8 @@ Fuente de verdad en el front: `lib/modules/data-collection-chart/`.
 - **Treatment:** línea negra continua, entre la columna anterior y la del inicio del primer STO.
 - **Fases STO:** líneas grises discontinuas en inicio y fin; etiqueta `STO#n` en el tramo.
 - **Environmental changes:** línea teal punteada, según `environmentalChanges.displayMode` del item.
-- **Meta:** solo del STO abierto, en la vista de su período (totales) o en cualquiera (promedios).
+- **Meta:** solo del STO abierto. Frequency y Duration: solo en la vista del período del objetivo (aunque el
+  Weekly Value sea Average). Percentage e Interval: en cualquier vista.
 - Salto de fechas entre baselines y el período mostrado: marca `//` en el eje.
 
 ### Valor por tipo
