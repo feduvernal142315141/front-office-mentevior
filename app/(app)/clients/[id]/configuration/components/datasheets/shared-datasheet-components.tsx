@@ -4,13 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   CalendarDays, ChevronLeft, ChevronRight, FileText,
   Plus, Save, RotateCcw, Loader2, Check,
-  CalendarRange, ChevronDown, ChevronUp,
+  CalendarRange, ChevronDown, ChevronUp, Info,
 } from "lucide-react"
 import { addDays, format, startOfWeek } from "date-fns"
 import { AnimatePresence, motion } from "framer-motion"
 import { cn } from "@/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
+import { TREATMENT_NOT_STARTED_MESSAGE } from "@/lib/modules/data-collection-chart/treatment"
 import type { RangeMode } from "./useFrequencyDatasheet"
 
 // ─── Premium Header ──────────────────────────────────────────────────────────
@@ -390,3 +391,15 @@ export function SaveBar({ label, sublabel, saveLabel, saveState, onSave, onDisca
 }
 
 export { AnimatePresence }
+
+// ─── Treatment not started ───────────────────────────────────────────────────
+
+/** Shown when the grid has appointments dated before treatment starts: those cells stay locked */
+export function TreatmentNotStartedNotice() {
+  return (
+    <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700">
+      <Info className="mt-px h-3.5 w-3.5 shrink-0" />
+      <span>{TREATMENT_NOT_STARTED_MESSAGE}</span>
+    </div>
+  )
+}

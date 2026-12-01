@@ -17,7 +17,7 @@ import type { ChartDataSettings } from "./effective-config"
 import { mergeChartRecords } from "./inputs"
 import { createChartMetric, resolveChartMetricKind } from "./metric"
 import { getSessionDurationInUnit } from "./session-duration"
-import { resolveActiveObjective, sortObjectivesByStart } from "./objectives"
+import { resolveActiveObjective } from "./objectives"
 import type { ChartLiveEntry, ChartRecord } from "./types"
 import { useObjectivePeriod } from "./use-objective-period"
 
@@ -76,16 +76,6 @@ export function useDataCollectionChart({
     endDate: usePreload ? "" : endDate,
   })
 
-  // The first treatment day keeps its column even when the range starts later (it marks the
-  // phase change), so its value has to be requested apart
-  const firstSto = sortObjectivesByStart(objectives)[0]?.startDate.slice(0, 10)
-  const pinnedDate = firstSto && startDate && firstSto < startDate ? firstSto : ""
-  const pinned = useClientDataCollectionValues({
-    clientServicePlanCategoryItemId: pinnedDate ? itemId : "",
-    startDate: pinnedDate,
-    endDate: pinnedDate,
-  })
-
   const kind = resolveChartMetricKind(typeName)
   const needsAppointments = kind === "rate" && preloadedAppointments === undefined
   const fetchedAppointments = useClientAppointments({
@@ -126,8 +116,8 @@ export function useDataCollectionChart({
 
   const records = useMemo(
     () =>
-      mergeChartRecords(pinned.records, usePreload ? preloadedRecords : fetched.records, freshRecords ?? []),
-    [pinned.records, usePreload, preloadedRecords, fetched.records, freshRecords],
+      mergeChartRecords(usePreload ? preloadedRecords : fetched.records, freshRecords ?? []),
+    [usePreload, preloadedRecords, fetched.records, freshRecords],
   )
 
   const objectivePeriod = useObjectivePeriod(resolveActiveObjective(objectives)?.periodSmartCriteriaCatalogId)
@@ -144,10 +134,9 @@ export function useDataCollectionChart({
         records,
         live,
         baselineEdits,
-        pinBaselines: appearance.baseline.pinned,
         compact,
       }),
-    [metric, chartDays, interval, baselines, objectives, objectivePeriod, records, live, baselineEdits, appearance.baseline.pinned, compact],
+    [metric, chartDays, interval, baselines, objectives, objectivePeriod, records, live, baselineEdits, compact],
   )
 
   return {
@@ -158,7 +147,7 @@ export function useDataCollectionChart({
     isLoading:
       (usePreload ? preloadedLoading : fetched.isLoading) || (needsAppointments && fetchedAppointments.isLoading),
     refetch: async () => {
-      await Promise.all([fetched.refetch(), pinned.refetch()])
+      await fetched.refetch()
     },
   }
 }

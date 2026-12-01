@@ -16,8 +16,9 @@ import {
   sortObjectivesByStart,
 } from "./objectives"
 import { isAggregatedInterval, periodBounds, resolveChartPeriod, type ChartPeriod } from "./periods"
-import { resolveTreatmentLineX, shouldPinTreatmentDay } from "./phases"
+import { resolveTreatmentLineX } from "./phases"
 import { computeTrendInfo } from "./trend"
+import { isTreatmentDay, treatmentStartKey } from "./treatment"
 import type {
   ChartColumn,
   ChartEnvironmentalChange,
@@ -44,20 +45,21 @@ interface DayPoint {
  * Single source of truth for every data collection chart.
  *
  * Two series, one per phase, so a data path never crosses the phase change:
- * - baseline: the configured baselines (hidden ones excluded), plus anything collected before
- *   the first STO starts. On a configured baseline day the baseline is what gets plotted; a
- *   collected value of that day is only mentioned in the tooltip.
+ * - baseline: only the configured baselines (hidden ones excluded). They are always drawn,
+ *   whatever the selected range: the range only moves the treatment.
  * - treatment: collected values — saved records, overlaid with what is typed on screen — from
- *   the first STO's start date on (all of them while there is no STO, except on baseline days).
- *   A saved zero is data and is plotted.
+ *   the first STO's Start date on. Before that day treatment hasn't started and no data may
+ *   exist, so anything collected earlier (or while no STO has a Start date) is ignored and only
+ *   counted in `ignoredBeforeTreatment`. A saved zero is data and is plotted.
  */
 export function buildChartModel(input: ChartSeriesInput): ChartModel {
   const { rangeDays, interval, objectives, compact = false } = input
   const isAggregated = isAggregatedInterval(interval)
   const stos = sortObjectivesByStart(objectives)
-  const treatmentStart = stos.length > 0 ? parseLocalDate(stos[0].startDate) : null
+  const treatmentKey = treatmentStartKey(objectives)
+  const treatmentStart = treatmentKey ? parseLocalDate(treatmentKey) : null
 
-  const days = buildDayPoints(input, treatmentStart)
+  const days = buildDayPoints(input, treatmentKey)
   const columns = isAggregated
     ? aggregateColumns(days, input, treatmentStart)
     : dailyColumns(days, input)
@@ -146,12 +148,17 @@ export function buildChartModel(input: ChartSeriesInput): ChartModel {
     trend,
     unplottedDateKeys: days.filter((d) => d.unplotted && rangeKeys.has(d.dateKey)).map((d) => d.dateKey),
     summary: summarize(days.filter((d) => rangeKeys.has(d.dateKey))),
+    treatmentStartKey: treatmentKey,
+    ignoredBeforeTreatment: input.records.filter((r) => {
+      const key = r.date.slice(0, 10)
+      return rangeKeys.has(key) && !isTreatmentDay(key, treatmentKey)
+    }).length,
   }
 }
 
-/** One entry per day that may appear: the range, the pinned baselines and the phase change */
-function buildDayPoints(input: ChartSeriesInput, treatmentStart: Date | null): DayPoint[] {
-  const { metric, rangeDays, baselines, records, live, baselineEdits, pinBaselines = true } = input
+/** One entry per day that may appear: the selected range plus every configured baseline */
+function buildDayPoints(input: ChartSeriesInput, treatmentKey: string | null): DayPoint[] {
+  const { metric, rangeDays, baselines, records, live, baselineEdits } = input
   const rangeKeys = new Set(rangeDays.map(getDateKey))
 
   const baselineByKey = new Map<string, { value: number; note: string }>()
@@ -160,24 +167,20 @@ function buildDayPoints(input: ChartSeriesInput, treatmentStart: Date | null): D
     const value = metric.plotBaseline(baseline, baselineEdits?.get(baseline.id))
     if (value == null) continue
     const key = baseline.date.slice(0, 10)
-    if (!pinBaselines && !rangeKeys.has(key)) continue
     baselineByKey.set(key, { value, note: baseline.environmentalChanges?.trim() ?? "" })
   }
 
   const recordByKey = new Map<string, ChartRecord>(records.map((r) => [r.date.slice(0, 10), r]))
 
   const keys = new Set([...rangeKeys, ...baselineByKey.keys()])
-  if (treatmentStart && shouldPinTreatmentDay(treatmentStart, [...keys].map(parseLocalDate))) {
-    keys.add(getDateKey(treatmentStart))
-  }
-
-  const treatmentKey = treatmentStart ? getDateKey(treatmentStart) : null
 
   return [...keys].sort().map((dateKey) => {
     const baseline = baselineByKey.get(dateKey)
-    const record = recordByKey.get(dateKey)
+    // Nothing is collected before treatment starts: data of those days is left out
+    const isTreatment = isTreatmentDay(dateKey, treatmentKey)
+    const record = isTreatment ? recordByKey.get(dateKey) : undefined
     const typed = live?.[dateKey]
-    const raw = typed?.value ?? record?.value ?? null
+    const raw = (isTreatment ? typed?.value : null) ?? record?.value ?? null
     const plotted = raw == null ? null : metric.plotRecord(raw, dateKey, record?.appointmentId)
 
     const typedNote = typed?.note?.trim() ?? ""
@@ -187,17 +190,18 @@ function buildDayPoints(input: ChartSeriesInput, treatmentStart: Date | null): D
     const dayNotes =
       baseline && typed?.value == null
         ? [typedNote || baseline.note, savedNote]
-        : [typed ? typedNote : savedNote, baseline?.note ?? ""]
+        : isTreatment
+          ? [typed ? typedNote : savedNote, baseline?.note ?? ""]
+          : []
     const notes = [...new Set(dayNotes.filter(Boolean))]
 
     const collected = plotted?.value ?? null
     const isBaselineDay = baseline !== undefined
-    const isBeforeTreatment = treatmentKey !== null && dateKey < treatmentKey
 
     return {
       dateKey,
-      value: isBaselineDay || isBeforeTreatment ? null : collected,
-      baselineValue: isBaselineDay ? baseline.value : isBeforeTreatment ? collected : null,
+      value: isBaselineDay ? null : collected,
+      baselineValue: isBaselineDay ? baseline.value : null,
       detail:
         isBaselineDay && collected != null
           ? `Data collected this day: ${roundChartValue(collected)}${metric.valueSuffix}`
@@ -313,7 +317,7 @@ function isPartialPeriod(dateKey: string, input: ChartSeriesInput): boolean {
   )
 }
 
-/** Pinned baselines sit next to the range even when weeks apart; the jump has to be visible */
+/** Baselines sit next to the range even when weeks apart; the jump has to be visible */
 function findAxisBreakX(columns: ChartColumn[], rangeDays: Date[]): number | null {
   if (rangeDays.length === 0) return null
   const rangeStart = getDateKey(rangeDays[0])

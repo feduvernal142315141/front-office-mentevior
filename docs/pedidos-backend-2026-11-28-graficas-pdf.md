@@ -24,10 +24,10 @@ D2 se comparó contra una captura de la app del mismo item, no contra los regist
 Fuente de verdad en el front: `lib/modules/data-collection-chart/`.
 
 ### Series y fases
-- **Baseline** (roja, discontinua): baselines con `show !== false` y todo lo recolectado **antes** del
-  `startDate` del primer STO.
-- **Treatment** (azul): datos recolectados desde ese día.
-- En un día con baseline configurado se grafica el baseline, no el dato recolectado.
+- **Inicio de tratamiento:** `startDate` del primer STO del item.
+- **Baseline** (roja, discontinua): **solo** los baselines con `show !== false`. Actualizado 2026-12-01
+  (Rose): lo recolectado antes del inicio de tratamiento no debe existir; si existe, no se grafica.
+- **Treatment** (azul): datos recolectados desde el inicio de tratamiento.
 - La línea de datos nunca cruza el cambio de fase.
 - Un **0 guardado es un dato** y se grafica.
 - Todos los datos llevan punto, sin importar la cantidad.

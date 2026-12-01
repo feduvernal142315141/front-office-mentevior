@@ -22,6 +22,7 @@ import {
 } from "./frequency-datasheet.types"
 import { mergeSavedEntries } from "./merge-saved-records"
 import type { ClientServicePlanItemBaseline } from "@/lib/types/client-service-plan.types"
+import { isTreatmentDay } from "@/lib/modules/data-collection-chart/treatment"
 import type { UpdateBaselineValueEntry } from "@/lib/modules/client-service-plan/services/client-data-collection.service"
 
 // ─── Range mode types ────────────────────────────────────────────────────────
@@ -33,7 +34,11 @@ export interface DateRange {
   end: Date
 }
 
-export function useFrequencyDatasheet(baselines?: ClientServicePlanItemBaseline[]) {
+export function useFrequencyDatasheet(
+  baselines?: ClientServicePlanItemBaseline[],
+  /** First objective's Start date: footer stats only count treatment days */
+  treatmentStart: string | null = null,
+) {
   const [rangeMode, setRangeMode] = useState<RangeMode>("week")
   const [anchor, setAnchor] = useState<Date>(() => new Date())
   const [customRange, setCustomRange] = useState<DateRange | null>(null)
@@ -267,9 +272,10 @@ export function useFrequencyDatasheet(baselines?: ClientServicePlanItemBaseline[
   const weeklyTotal = useMemo(() => {
     return rangeDays.reduce((sum, day) => {
       const key = getDateKey(day)
+      if (!isTreatmentDay(key, treatmentStart)) return sum
       return sum + (entries[key]?.occurrences ?? 0)
     }, 0)
-  }, [rangeDays, entries])
+  }, [rangeDays, entries, treatmentStart])
 
   const monthlyAverage = useMemo(() => {
     const monthStart = startOfMonth(anchor)
@@ -279,7 +285,9 @@ export function useFrequencyDatasheet(baselines?: ClientServicePlanItemBaseline[
     let total = 0
     let daysWithData = 0
     for (const day of allDays) {
-      const entry = entries[getDateKey(day)]
+      const key = getDateKey(day)
+      if (!isTreatmentDay(key, treatmentStart)) continue
+      const entry = entries[key]
       if (entry && entry.occurrences > 0) {
         total += entry.occurrences
         daysWithData++
@@ -287,7 +295,7 @@ export function useFrequencyDatasheet(baselines?: ClientServicePlanItemBaseline[
     }
 
     return daysWithData > 0 ? total / daysWithData : 0
-  }, [anchor, entries])
+  }, [anchor, entries, treatmentStart])
 
   const eventsLoggedCount = useMemo(() => {
     return rangeDays.filter((day) => {

@@ -1,9 +1,9 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { format } from "date-fns"
+import { eachDayOfInterval, format } from "date-fns"
 import { useRouter } from "next/navigation"
-import { LayoutGrid, LineChart, Loader2 } from "lucide-react"
+import { ClipboardList, LayoutGrid, LineChart, Loader2 } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { toast } from "@/lib/compat/sonner"
@@ -15,6 +15,11 @@ import {
 import { useClientDataCollectionValuesByCategory } from "@/lib/modules/client-service-plan/hooks/use-client-data-collection-values-by-category"
 import { useClientAppointments } from "@/lib/modules/schedules/hooks/use-client-appointments"
 import { resolveChartMetricKind } from "@/lib/modules/data-collection-chart/metric"
+import { useAssessments } from "@/lib/modules/assessments/hooks/use-assessments"
+import { FilterOperator } from "@/lib/models/filterOperator"
+import { buildFilters } from "@/lib/utils/query-filters"
+import { parseLocalDate } from "@/lib/utils/date-key"
+import type { AssessmentListItem } from "@/lib/types/assessment.types"
 import { useCategoryLevelConfig } from "@/lib/modules/data-collection-chart/use-level-config"
 import type { ClientDataCollectionRecord } from "@/lib/types/client-data-collection.types"
 import { useTypeEventCatalog } from "@/lib/modules/service-plans/hooks/use-type-event-catalog"
@@ -22,13 +27,30 @@ import type {
   ClientServicePlanCategoryMappedItem,
   ClientServicePlanCategorySummary,
 } from "@/lib/types/client-service-plan.types"
-import type { ChartInterval } from "@/lib/modules/service-plans/constants/chart.constants"
+import { ChartInterval } from "@/lib/modules/service-plans/constants/chart.constants"
 
 import { ChartDateRangeToolbar } from "../../configuration/components/datasheets/ChartDateRangeToolbar"
 import { useChartDateRange } from "../../configuration/components/datasheets/useChartDateRange"
 import { EmptyChartsCard, ReadOnlyItemChart } from "./ReadOnlyItemChart"
 
 const NO_RECORDS: ClientDataCollectionRecord[] = []
+const NO_DAYS: Date[] = []
+
+function assessmentLabel(assessment: AssessmentListItem): string {
+  const kind = assessment.assessmentType === "RE_ASSESSMENT" ? "Reassessment" : "Initial assessment"
+  return assessment.createAt ? `${kind} · ${format(parseLocalDate(assessment.createAt), "MM/dd/yyyy")}` : kind
+}
+
+/**
+ * Assessment view: the days from the first to the last collection the PDF uses. Days without
+ * a drawn value don't get a column, so collections dated before treatment starts (left out of
+ * the chart and counted in its notice) don't stretch the axis.
+ */
+function assessmentChartDays(records: ClientDataCollectionRecord[]): Date[] {
+  const keys = records.map((r) => r.date.slice(0, 10)).sort()
+  if (keys.length === 0) return NO_DAYS
+  return eachDayOfInterval({ start: parseLocalDate(keys[0]), end: parseLocalDate(keys[keys.length - 1]) })
+}
 
 interface CategoryWithItems {
   category: ClientServicePlanCategorySummary
@@ -63,6 +85,19 @@ export function ClientChartsView({
 
   const { itemsMap: typeEventMap, isLoading: isLoadingCatalog } = useTypeEventCatalog()
   const chartRange = useChartDateRange("1M")
+
+  // Charts of an assessment: the same collections its PDF draws, without range filters
+  const [assessmentId, setAssessmentId] = useState<string | null>(null)
+  const assessmentFilters = useMemo(
+    () => buildFilters([{ field: "clientId", operator: FilterOperator.eq, type: "uuid", value: clientId }]),
+    [clientId],
+  )
+  const { assessments } = useAssessments({
+    filters: assessmentFilters,
+    pageSize: 50,
+    orders: ["createAt__DESC", "id__DESC"],
+  })
+  const clientAssessments = useMemo(() => assessments.filter((a) => a.clientId === clientId), [assessments, clientId])
 
   useEffect(() => {
     let active = true
@@ -155,6 +190,31 @@ export function ClientChartsView({
     <div className="space-y-6">
       {/* Sticky control bar: toolbar + category tabs */}
       <div className="sticky top-0 z-10 -mx-1 space-y-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur">
+        {clientAssessments.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <ClipboardList className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            <span className="text-xs font-medium text-slate-500">Show</span>
+            <select
+              value={assessmentId ?? ""}
+              onChange={(e) => setAssessmentId(e.target.value || null)}
+              className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 outline-none transition-colors hover:border-[#037ECC]/40 focus:border-[#037ECC] focus:ring-2 focus:ring-[#037ECC]/15"
+            >
+              <option value="">Selected date range</option>
+              {clientAssessments.map((assessment) => (
+                <option key={assessment.id} value={assessment.id}>
+                  {assessmentLabel(assessment)}
+                </option>
+              ))}
+            </select>
+            {assessmentId && (
+              <span className="text-xs text-slate-400">
+                Same collections as this assessment&apos;s PDF (up to 170 per item)
+              </span>
+            )}
+          </div>
+        )}
+
+        {!assessmentId && (
         <ChartDateRangeToolbar
           preset={chartRange.preset}
           rangeLabel={chartRange.rangeLabel}
@@ -174,6 +234,7 @@ export function ClientChartsView({
           customEnd={chartRange.customEnd}
           onCustomRangeChange={chartRange.setCustomRange}
         />
+        )}
 
         {/* Category tabs */}
         <div className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-none">
@@ -212,7 +273,8 @@ export function ClientChartsView({
       {/* Active category content */}
       {activeGroup && (
         <CategoryChartsSection
-          key={activeGroup.category.id}
+          key={`${activeGroup.category.id}:${assessmentId ?? "range"}`}
+          assessmentId={assessmentId}
           clientId={clientId}
           category={activeGroup.category}
           items={activeGroup.items}
@@ -230,6 +292,8 @@ export function ClientChartsView({
 
 interface CategoryChartsSectionProps {
   clientId: string
+  /** Assessment whose PDF collections are shown instead of the date range */
+  assessmentId: string | null
   category: ClientServicePlanCategorySummary
   items: ClientServicePlanCategoryMappedItem[]
   typeEventMap: Map<string, { name: string }>
@@ -246,6 +310,7 @@ interface CategoryChartsSectionProps {
  */
 function CategoryChartsSection({
   clientId,
+  assessmentId,
   category,
   items,
   typeEventMap,
@@ -259,7 +324,17 @@ function CategoryChartsSection({
     category.id,
     fetchStart,
     fetchEnd,
+    assessmentId,
   )
+  // Assessment view: each item spans its own collections, drawn day by day like the PDF
+  const assessmentDaysByItem = useMemo(() => {
+    if (!assessmentId) return null
+    return new Map(items.map((item) => [item.id, assessmentChartDays(recordsByItemId.get(item.id) ?? NO_RECORDS)]))
+  }, [assessmentId, items, recordsByItemId])
+  const assessmentSpan = useMemo(() => {
+    const keys = [...recordsByItemId.values()].flat().map((r) => r.date.slice(0, 10)).sort()
+    return keys.length > 0 ? { from: keys[0], to: keys[keys.length - 1] } : null
+  }, [recordsByItemId])
   const categoryConfig = useCategoryLevelConfig(category.id)
   const typeNameOf = (item: ClientServicePlanCategoryMappedItem) =>
     typeEventMap.get(item.dataCollection?.typeEventCatalogId || category.typeEventCatalogId || "")?.name ??
@@ -269,8 +344,8 @@ function CategoryChartsSection({
   const hasRate = items.some((item) => resolveChartMetricKind(typeNameOf(item)) === "rate")
   const appointments = useClientAppointments({
     clientId: hasRate ? clientId : "",
-    dateFrom: fetchStart,
-    dateTo: fetchEnd,
+    dateFrom: assessmentId ? (assessmentSpan?.from ?? "") : fetchStart,
+    dateTo: assessmentId ? (assessmentSpan?.to ?? "") : fetchEnd,
   })
 
   return (
@@ -300,8 +375,8 @@ function CategoryChartsSection({
               collectionMethodName={typeNameOf(item)}
               categoryTypeId={category.typeEventCatalogId}
               categoryConfig={categoryConfig.config}
-              chartDays={chartDays}
-              interval={interval}
+              chartDays={assessmentDaysByItem?.get(item.id) ?? chartDays}
+              interval={assessmentId ? ChartInterval.DAILY : interval}
               records={recordsByItemId.get(item.id) ?? NO_RECORDS}
               appointments={appointments.appointments}
               isLoading={isLoading || categoryConfig.isLoading || appointments.isLoading}

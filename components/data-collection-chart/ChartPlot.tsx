@@ -85,17 +85,23 @@ export function ChartPlot({ model, metric, appearance, environmentalChanges, com
   const hasBaseline = columns.some((c) => c.baselineValue != null)
   const isPrinting = useIsPrintingChart()
   const needsScroll = !isPrinting && count > (compact ? (isAggregated ? 10 : 20) : isAggregated ? 30 : 60)
-  const columnWidth = isAggregated ? 60 : 30
+  // Aggregated labels are horizontal, so each one needs room for its text ("BL Wk 10/11/2026 *")
+  const longestLabel = Math.max(0, ...columns.map((c) => c.label.length + (c.partial ? 2 : 0)))
+  const labelSlot = Math.max(60, longestLabel * 6 + 12)
+  const columnWidth = isAggregated ? labelSlot : 30
   const width = needsScroll ? count * columnWidth : undefined
   const tickSize = count > 90 ? 8 : count > 30 ? 9 : 10
 
   // One tick per column. When the chart scrolls every column owns a fixed slot; when it is
   // squeezed into the available width keep one every Nth instead of stacking labels.
   const xTicks = useMemo(() => {
-    const maxLabels = compact ? (isAggregated ? 8 : 16) : isAggregated ? 14 : 24
+    const maxAggregated = compact
+      ? Math.min(8, Math.floor(480 / labelSlot))
+      : Math.min(14, Math.floor(1080 / labelSlot))
+    const maxLabels = isAggregated ? maxAggregated : compact ? 16 : 24
     const step = needsScroll ? 1 : Math.max(1, Math.ceil(count / maxLabels))
     return columns.filter((_, index) => index % step === 0).map((c) => c.x)
-  }, [columns, count, compact, isAggregated, needsScroll])
+  }, [columns, count, compact, isAggregated, needsScroll, labelSlot])
 
   // A long range opens where the latest data is, not at its oldest day
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -196,7 +202,7 @@ export function ChartPlot({ model, metric, appearance, environmentalChanges, com
             tick={{ fontSize: tickSize, fill: "#64748B" }}
             axisLine={{ stroke: "#E2E8F0" }}
             tickLine={false}
-            padding={{ left: 24, right: 24 }}
+            padding={isAggregated && labelSlot > 60 ? { left: 36, right: 36 } : { left: 24, right: 24 }}
             interval={0}
             angle={isAggregated ? 0 : -45}
             textAnchor={isAggregated ? "middle" : xAxis.onTop ? "start" : "end"}

@@ -156,13 +156,18 @@ las diferencias entre tipos viven en `metric.ts`.
 
 ### 3.3 Reglas vigentes
 
+- **Inicio de tratamiento = Start date del objetivo 1 (STO1) del item** (`lib/modules/data-collection-chart/treatment.ts`).
+  Regla de negocio (Rose, 2026-12-01): no se colecta data antes de esa fecha.
 - Una serie por fase, y la línea de datos **nunca cruza** el cambio de fase:
-  **baseline** = baselines configurados (`show !== false`) y lo recolectado antes del inicio del primer STO;
-  **treatment** = datos recolectados desde ese día. En un día con baseline configurado se grafica el baseline
-  y el dato recolectado solo aparece en el tooltip.
+  **baseline** = solo los baselines configurados (`show !== false`), **siempre visibles con cualquier filtro**;
+  **treatment** = datos recolectados desde el inicio de tratamiento. Los filtros solo mueven el tratamiento.
+- Lo recolectado antes del inicio (o sin STO con Start date) **no se grafica** ni cuenta en estadísticas; la
+  gráfica avisa cuántas collections quedaron fuera (`ignoredBeforeTreatment`). No se borran.
+- Captura: datasheets y session note bloquean valor y environmental change antes del inicio, con el mensaje
+  *"Start treatment to collect data and update the appointment date if necessary."* Las citas sí se pueden crear.
 - Un **0 guardado es un dato** y se grafica. En Frequency, Rate y Percentage una celda en 0 sin registro cuenta como vacía.
 - Prioridad por día: valor en pantalla > registro guardado.
-- El primer día de tratamiento conserva su columna aunque el rango empiece después, y su valor se pide aparte.
+- Si el tratamiento empezó antes del rango, la línea Treatment queda entre el baseline y el rango (no se fija ese día).
 - Semanal/mensual: Percentage, Time-sampling y Rate **promedian**; Frequency y Duration usan el weekly value (total o promedio).
 - Time-sampling: el registro es la **cantidad de intervalos "+"** y se grafica como %. El baseline usa Daily Average %.
 - Rate: ocurrencias / duración de la cita; sin duración el día no se grafica y se avisa.
@@ -178,7 +183,11 @@ las diferencias entre tipos viven en `metric.ts`.
 - Export PDF: la gráfica se dibuja sin scroll (`components/data-collection-chart/print-layout.ts`).
 - Rangos largos: el scroll abre en el último dato y el eje Y queda fijo (`FixedYAxis`).
 - Semanal/mensual: un período sin terminar o cortado por el rango se marca con `*` y punto punteado.
-- Un salto de fechas entre los baselines fijados y el rango se marca con `//` en el eje.
+- Un salto de fechas entre los baselines y el rango se marca con `//` en el eje.
+- Semanal: la etiqueta lleva el año (`Wk 10/11/2026`).
+- Charts del cliente: selector "Show" para ver las collections del PDF de un Assessment / Reassessment
+  (`assessmentId` en `GET /client-data-collection` y `…/by-category-id`), sin filtros y en vista diaria.
+- La opción "Unpin" del dataset Baseline se quitó de la configuración: el baseline siempre se muestra.
 - Marcas: Treatment sólida negra · fase STO discontinua gris · environmental change punteada teal ·
   objetivo raya-punto con la etiqueta fuera del área. Las píldoras van encima del área de datos.
 - Sin datos en el rango se muestra un mensaje en lugar de ejes vacíos.

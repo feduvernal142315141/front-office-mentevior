@@ -10,8 +10,11 @@ export interface UpsertClientDataCollectionDto {
 /** GET /client-data-collection — query params */
 export interface ClientDataCollectionQuery {
   clientServicePlanCategoryItemId: string
-  startDate: string // YYYY-MM-DD
-  endDate: string   // YYYY-MM-DD
+  /** Required unless `assessmentId` is sent */
+  startDate?: string // YYYY-MM-DD
+  endDate?: string   // YYYY-MM-DD
+  /** The collections the Assessment / Reassessment PDF draws (backend picks them; dates don't trim) */
+  assessmentId?: string
 }
 
 /** GET /client-data-collection — response item */
