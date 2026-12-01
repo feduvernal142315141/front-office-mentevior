@@ -633,7 +633,7 @@ export function useAssessmentForm({ assessmentId, assessmentType = "INITIAL_ASSE
   // estricto dejaría el select vacío
   const billingCodeOptions = useMemo(() => {
     const options = (companyBillingCodes ?? [])
-      .filter((b) => b.active)
+      .filter((b) => b.active !== false)
       .map((b) => ({ value: b.id, label: b.description ? `${b.code} — ${b.description}` : b.code }))
 
     const byId = new Map(options.map((o) => [o.value, o]))
