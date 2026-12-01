@@ -12,6 +12,7 @@ interface Option {
 }
 
 interface MultiSelectProps {
+  id?: string
   label: string
   value: string[]
   onChange: (value: string[]) => void
@@ -39,6 +40,7 @@ interface MultiSelectProps {
 }
 
 export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(function MultiSelect({
+  id,
   label,
   value,
   onChange,
@@ -187,12 +189,15 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(funct
     <div className="w-full" ref={containerRef}>
       <div className="relative w-full">
         <button
+          id={id}
           ref={(node) => {
             buttonRef.current = node
             if (typeof ref === "function") ref(node)
             else if (ref) ref.current = node
           }}
           type="button"
+          aria-invalid={hasError || undefined}
+          aria-required={required || undefined}
           onClick={handleToggle}
           disabled={disabled}
           className={cn(

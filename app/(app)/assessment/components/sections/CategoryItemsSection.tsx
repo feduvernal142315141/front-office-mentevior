@@ -184,6 +184,7 @@ export function CategoryItemsSection({
               // Precarga del Service Plan: se muestra hasta que el usuario elija otras
               const hypothesizedFunction = hypothesizedFunctionByItemId[item.id] ?? []
               const hypothesizedFunctionError = errors[`hypothesized-function-${item.id}`]
+              const placesOfServiceError = errors[`places-of-service-${item.id}`]
 
               const intensitySelectOptions =
                 value.intensityKey && !intensityOptions.some((o) => o.value === value.intensityKey)
@@ -265,18 +266,28 @@ export function CategoryItemsSection({
                         <p className="mt-1.5 text-xs font-medium text-red-500">{hypothesizedFunctionError}</p>
                       )}
                     </div>
-                    <div data-field={`places-of-service-${item.id}`} data-validation-label="POS">
+                    <div
+                      data-field={`places-of-service-${item.id}`}
+                      data-validation-label="POS"
+                      data-validation-filled={value.placesOfServiceIds.length > 0 ? "true" : "false"}
+                    >
                       <MultiSelect
+                        id={`assessment-category-pos-${category.id}-${item.id}`}
                         label="POS"
                         value={value.placesOfServiceIds}
                         onChange={(v) => onUpdate(item.id, "placesOfServiceIds", v)}
                         options={posOptions}
+                        hasError={!!placesOfServiceError}
                         disabled={disabled}
+                        required
                         searchable
                         tone="neutral"
                         placeholder="Select POS"
                         maxVisibleTags={isMaladaptive ? 2 : 8}
                       />
+                      {placesOfServiceError && (
+                        <p className="mt-1.5 text-xs font-medium text-red-500">{placesOfServiceError}</p>
+                      )}
                     </div>
                     {isMaladaptive ? (
                       <>

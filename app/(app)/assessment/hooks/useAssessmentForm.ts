@@ -173,7 +173,7 @@ function categoryItemsFromDraft(
         hypothesizedFunction: [],
         placesOfServiceIds: item.placesOfService ?? [],
         preventiveStrategies: item.preventiveStrategies,
-        otherPreventiveStrategies: "",
+        otherPreventiveStrategies: item.otherPreventiveStrategies,
         managementStrategies: item.managementStrategies,
         otherManagementStrategies: item.otherManagementStrategies,
       }
@@ -987,6 +987,9 @@ export function useAssessmentForm({ assessmentId, assessmentType = "INITIAL_ASSE
         if (hypothesizedFunction.length === 0) {
           newErrors[`hypothesized-function-${itemId}`] = "Select at least one hypothesized function"
         }
+        if (value.placesOfServiceIds.length === 0) {
+          newErrors[`places-of-service-${itemId}`] = "Select at least one place of service"
+        }
       }
     }
 
@@ -1235,11 +1238,13 @@ export function useAssessmentForm({ assessmentId, assessmentType = "INITIAL_ASSE
   const focusBackendError = useCallback((message: string) => {
     const fields = Array.from(formRef.current?.querySelectorAll<HTMLElement>("[data-field]") ?? [])
     const messageTokens = validationTokens(message)
+    const reportsRequiredField = /\brequired\b/i.test(message)
     let bestMatch: { field: string; score: number } | null = null
 
     for (const element of fields) {
       const field = element.dataset.field
       if (!field) continue
+      if (reportsRequiredField && element.dataset.validationFilled === "true") continue
       const fieldTokens = validationTokens(`${field} ${element.dataset.validationLabel ?? ""}`)
       const score = fieldTokens.reduce(
         (total, token) => total + (messageTokens.includes(token) ? 1 : 0),

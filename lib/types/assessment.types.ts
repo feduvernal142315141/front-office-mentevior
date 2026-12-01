@@ -81,6 +81,7 @@ export interface ClientCategoryItemSummary {
   /** UUIDs del catálogo de Place of Service */
   placesOfService: string[]
   preventiveStrategies: string
+  otherPreventiveStrategies: string
   managementStrategies: string
   otherManagementStrategies: string
 }

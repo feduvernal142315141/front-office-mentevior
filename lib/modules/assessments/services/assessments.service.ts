@@ -333,6 +333,7 @@ function normalizeAssessmentDetail(raw: Record<string, unknown>): AssessmentDeta
         procedures: str(item.procedures) || null,
         placesOfService: parseStringArray(item.placesOfService),
         preventiveStrategies: str(item.preventiveStrategies),
+        otherPreventiveStrategies: str(item.otherPreventiveStrategies),
         managementStrategies: str(item.managementStrategies),
         otherManagementStrategies: str(item.otherManagementStrategies),
       })),
