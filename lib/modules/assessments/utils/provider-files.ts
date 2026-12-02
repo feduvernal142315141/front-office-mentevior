@@ -6,7 +6,6 @@ function normalize(value: string | undefined): string {
 
 function providerFileKey(provider: AssessmentProviderFileInput): string {
   return [
-    normalize(provider.providerSource),
     normalize(provider.type),
     normalize(provider.name),
     normalize(provider.contactIformation),

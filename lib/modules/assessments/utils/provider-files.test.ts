@@ -18,6 +18,18 @@ describe("deduplicateAssessmentProviderFiles", () => {
     ])
   })
 
+  it("collapses the same visible provider even when its source changed", () => {
+    const clientProvider = {
+      ...visibleProvider,
+      providerSource: "provider",
+    }
+
+    expect(deduplicateAssessmentProviderFiles([
+      clientProvider,
+      visibleProvider,
+    ])).toEqual([clientProvider])
+  })
+
   it("keeps different identified providers even when their visible data matches", () => {
     expect(deduplicateAssessmentProviderFiles([
       { ...visibleProvider, providerOnFileId: "provider-1" },
