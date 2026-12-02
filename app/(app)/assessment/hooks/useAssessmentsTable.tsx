@@ -230,7 +230,7 @@ export function useAssessmentsTable() {
           >
             <FileDown className="w-4 h-4 text-slate-600 group-hover/pdf:text-slate-800 transition-colors duration-200" />
           </button>
-          {canEdit && (
+          {canEdit && item.status !== "lock" && (
             <button
               type="button"
               onClick={(e) => {
@@ -254,7 +254,7 @@ export function useAssessmentsTable() {
               <Edit2 className="w-4 h-4 text-blue-600 group-hover/edit:text-blue-700 transition-colors duration-200" />
             </button>
           )}
-          {canDelete && !item.linkedToAppointment && item.status !== "lock" && (
+          {canDelete && item.status !== "lock" && (
             <button
               type="button"
               onClick={(event) => {

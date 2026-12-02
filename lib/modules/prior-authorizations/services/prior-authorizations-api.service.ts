@@ -132,7 +132,7 @@ export async function getPriorAuthorizationsByClientId(
 export async function createPriorAuthorization(
   data: CreatePriorAuthorizationDto
 ): Promise<MutationResult> {
-  const response = await servicePost<CreatePriorAuthorizationDto, number>(
+  const response = await servicePost<CreatePriorAuthorizationDto, unknown>(
     "/prior-authorizations",
     data
   )
@@ -143,13 +143,17 @@ export async function createPriorAuthorization(
     )
   }
 
-  return { progress: parseProgressOrZero(response.data) }
+  const payload = normalizeMutationPayload(response.data)
+  return {
+    ...payload,
+    progress: parseProgressOrZero(payload.progress ?? response.data),
+  }
 }
 
 export async function updatePriorAuthorization(
   data: UpdatePriorAuthorizationDto
 ): Promise<UpdateMutationResult> {
-  const response = await servicePut<UpdatePriorAuthorizationDto, number>(
+  const response = await servicePut<UpdatePriorAuthorizationDto, unknown>(
     "/prior-authorizations",
     data
   )
@@ -160,7 +164,27 @@ export async function updatePriorAuthorization(
     )
   }
 
-  return { progress: parseProgressOrNull(response.data) }
+  const payload = normalizeMutationPayload(response.data)
+  return {
+    ...payload,
+    progress: parseProgressOrNull(payload.progress ?? response.data),
+  }
+}
+
+function normalizeMutationPayload(payload: unknown): Omit<MutationResult, "progress"> & {
+  progress?: unknown
+} {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return {}
+
+  const raw = payload as Record<string, unknown>
+  return {
+    progress: raw.progress,
+    priorAuthorizationId:
+      typeof raw.priorAuthorizationId === "string" ? raw.priorAuthorizationId : undefined,
+    assessmentPendingLock: raw.assessmentPendingLock === true,
+    assessmentId: typeof raw.assessmentId === "string" ? raw.assessmentId : null,
+    assessmentType: typeof raw.assessmentType === "string" ? raw.assessmentType : null,
+  }
 }
 
 export async function deletePriorAuthorization(paId: string): Promise<number> {

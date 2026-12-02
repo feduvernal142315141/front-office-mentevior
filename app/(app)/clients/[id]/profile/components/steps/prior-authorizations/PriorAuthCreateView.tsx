@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { useRouter } from "next/navigation"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { ArrowLeft } from "lucide-react"
@@ -24,6 +25,8 @@ import type { BillingCodeListItem } from "@/lib/types/billing-code.types"
 import type { ClientInsurance } from "@/lib/types/client-insurance.types"
 import { useCreatePriorAuthorization } from "@/lib/modules/prior-authorizations/hooks/use-create-prior-authorization"
 import { getBillingCodes } from "@/lib/modules/billing-codes/services/billing-codes.service"
+import { useAlert } from "@/lib/contexts/alert-context"
+import { buildAssessmentLockNotice } from "@/lib/modules/prior-authorizations/utils/assessment-lock-notice"
 
 interface PriorAuthCreateViewProps {
   clientId: string
@@ -46,6 +49,8 @@ export function PriorAuthCreateView({
   onDirtyChange,
   onPrimaryActionLabelChange,
 }: PriorAuthCreateViewProps) {
+  const router = useRouter()
+  const alert = useAlert()
   const form = useForm<PriorAuthFormValues>({
     resolver: zodResolver(priorAuthFormSchema),
     defaultValues: priorAuthFormDefaults,
@@ -246,6 +251,8 @@ export function PriorAuthCreateView({
       }
       await onSaved()
       onBack()
+      const lockNotice = buildAssessmentLockNotice(result, (path) => router.push(path))
+      if (lockNotice) alert.confirm(lockNotice)
     }
   })
 

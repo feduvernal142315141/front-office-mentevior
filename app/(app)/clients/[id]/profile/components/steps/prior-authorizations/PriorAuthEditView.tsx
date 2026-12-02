@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { useRouter } from "next/navigation"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { ArrowLeft } from "lucide-react"
@@ -28,6 +29,8 @@ import { useUpdatePriorAuthorization } from "@/lib/modules/prior-authorizations/
 import { useDeleteAuthorizationBillingCode } from "@/lib/modules/authorization-billing-codes/hooks/use-delete-authorization-billing-code"
 import { getPriorAuthorizationById } from "@/lib/modules/prior-authorizations/services/prior-authorizations-api.service"
 import { getBillingCodes } from "@/lib/modules/billing-codes/services/billing-codes.service"
+import { useAlert } from "@/lib/contexts/alert-context"
+import { buildAssessmentLockNotice } from "@/lib/modules/prior-authorizations/utils/assessment-lock-notice"
 
 interface PriorAuthEditViewProps {
   readOnly?: boolean
@@ -54,6 +57,8 @@ export function PriorAuthEditView({
   onDirtyChange,
   onPrimaryActionLabelChange,
 }: PriorAuthEditViewProps) {
+  const router = useRouter()
+  const alert = useAlert()
   const form = useForm<PriorAuthFormValues>({
     resolver: zodResolver(priorAuthFormSchema),
     defaultValues: priorAuthFormDefaults,
@@ -343,6 +348,8 @@ export function PriorAuthEditView({
       }
       await onSaved()
       onBack()
+      const lockNotice = buildAssessmentLockNotice(result, (path) => router.push(path))
+      if (lockNotice) alert.confirm(lockNotice)
     }
   })
 

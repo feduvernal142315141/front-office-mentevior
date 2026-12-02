@@ -549,7 +549,7 @@ export function DiagnosisFormModal({
               <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-sm font-semibold text-slate-800">Other Providers</p>
+                    <p className="text-sm font-semibold text-slate-800">Other Specialist Providers</p>
                     <p className="mt-1 text-sm text-slate-500">
                       {providerIds.length === 0
                         ? "No providers selected"
@@ -563,7 +563,7 @@ export function DiagnosisFormModal({
                       className="inline-flex items-center gap-2 text-sm font-medium text-[#037ECC] hover:text-[#025fa0]"
                     >
                       <Plus className="h-4 w-4" />
-                      New provider
+                      New
                     </button>
                   )}
                 </div>

@@ -156,25 +156,7 @@ export function getAssessmentPdfUrl(
 }
 
 /**
- * Re-activate a closed assessment (`Close → Active`).
- * PATCH /assessments/activate
- */
-export async function activateAssessment(assessmentId: string): Promise<string | null> {
-  try {
-    const response = await servicePatch<{ assessmentId: string }, string>(
-      `${BASE_URL}/activate`,
-      { assessmentId },
-    )
-    if (response.status !== 200) return null
-    const data = response.data as unknown
-    return typeof data === "string" && data.trim() ? data.trim() : assessmentId
-  } catch {
-    return null
-  }
-}
-
-/**
- * Lock a closed assessment for billing (`Close → Lock`, terminal).
+ * Permanently lock an active assessment (`Active → Lock`).
  * PATCH /assessments/lock
  */
 export async function lockAssessment(assessmentId: string): Promise<string | null> {
@@ -247,13 +229,10 @@ function enumOrEmpty<T extends string>(value: unknown, allowed: readonly T[]): T
   return typeof value === "string" && (allowed as readonly string[]).includes(value) ? (value as T) : ""
 }
 
-/** Backend sends PascalCase (Read/Active/Close/Lock); UI uses lowercase. */
+/** Backend supports only Active/Lock; legacy values are treated as Active during rollout. */
 export function parseAssessmentStatus(raw: unknown): AssessmentStatus {
   const value = String(raw ?? "").trim().toLowerCase()
-  if (value === "read" || value === "active" || value === "close" || value === "lock") {
-    return value
-  }
-  return "active"
+  return value === "lock" ? "lock" : "active"
 }
 
 function parseAssessmentType(value: unknown): AssessmentType {

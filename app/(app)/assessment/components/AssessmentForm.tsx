@@ -5,10 +5,8 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
   ArrowUpRight,
-  BookOpen,
   BookOpenText,
   CalendarClock,
-  Clock,
   FileText,
   History,
   ClipboardList,
@@ -20,7 +18,6 @@ import {
   ListTree,
   Loader2,
   Lock,
-  LockOpen,
   PenLine,
   Pill,
   Receipt,
@@ -62,13 +59,10 @@ import {
   ASSESSMENT_BACKGROUND_SUMMARY_GUIDANCE,
 } from "@/lib/constants/assessment-guidance"
 import {
-  activateAssessment,
   getAssessmentPdfUrl,
   lockAssessment,
 } from "@/lib/modules/assessments/services/assessments.service"
-import { useAuth } from "@/lib/hooks/use-auth"
 import { usePermission } from "@/lib/hooks/use-permission"
-import { useUserById } from "@/lib/modules/users/hooks/use-user-by-id"
 import { useAlert } from "@/lib/contexts/alert-context"
 import { useUnsavedChangesRegistration } from "@/lib/contexts/unsaved-changes-context"
 import { useDirtyBaseline } from "@/lib/hooks/use-dirty-baseline"
@@ -123,11 +117,8 @@ export function AssessmentForm({
 }: AssessmentFormProps) {
   const router = useRouter()
   const alert = useAlert()
-  const { user } = useAuth()
-  const { user: fullUser } = useUserById(user?.id || null)
   const { block: canBlock, create, edit } = usePermission()
-  const isAdmin = /admin|superadmin/i.test(fullUser?.role?.name ?? "")
-  const canAdminAction = isAdmin && canBlock(PermissionModule.ASSESSMENT)
+  const canLockAssessment = canBlock(PermissionModule.ASSESSMENT)
 
   const [previewId, setPreviewId] = useState<string | null>(null)
   const [previewWarning, setPreviewWarning] = useState(false)
@@ -228,13 +219,11 @@ export function AssessmentForm({
 
   const statusInfo = deriveAssessmentStatusInfo(
     assessment?.status ?? "active",
-    canAdminAction,
+    canLockAssessment,
     assessment?.notCanEdit ?? false,
-    assessment?.linkedToAppointment,
   )
   const formDisabled = isEditing && !statusInfo.isFormEditable
-  const showStatusBanner = isEditing &&
-    (statusInfo.status === "close" || statusInfo.status === "lock")
+  const showStatusBanner = isEditing
   const fieldsDisabled = isSaving || formDisabled || isReplacing
 
   const handleAssessmentTypeChange = (type: AssessmentType) => {
@@ -296,46 +285,29 @@ export function AssessmentForm({
   }, [handleSubmit, hasServicePlanFieldChanges, formDisabled, assessmentId, rebaseline])
 
   const handleStatusChange = useCallback(
-    async (next: "lock" | "active") => {
+    async () => {
       if (!assessmentId || isChangingStatus) return
-
-      if (next === "lock") {
-        alert.confirm({
-          title: "Lock Assessment for Billing",
-          description:
-            "This action is permanent. The assessment will be locked and cannot be unlocked.",
-          confirmText: "Lock",
-          cancelText: "Cancel",
-          onConfirm: async () => {
-            setIsChangingStatus(true)
-            try {
-              const result = await lockAssessment(assessmentId)
-              if (result) {
-                await refetchAssessment()
-                toast.success("Assessment locked for billing")
-              } else {
-                toast.error("Failed to lock assessment")
-              }
-            } finally {
-              setIsChangingStatus(false)
+      alert.confirm({
+        title: "Lock Assessment",
+        description:
+          "This action is permanent. The assessment will be locked and cannot be edited, deleted, or unlocked.",
+        confirmText: "Lock",
+        cancelText: "Cancel",
+        onConfirm: async () => {
+          setIsChangingStatus(true)
+          try {
+            const result = await lockAssessment(assessmentId)
+            if (result) {
+              await refetchAssessment()
+              toast.success("Assessment locked")
+            } else {
+              toast.error("Failed to lock assessment")
             }
-          },
-        })
-        return
-      }
-
-      setIsChangingStatus(true)
-      try {
-        const result = await activateAssessment(assessmentId)
-        if (result) {
-          await refetchAssessment()
-          toast.success("Assessment re-activated")
-        } else {
-          toast.error("Failed to re-activate assessment")
-        }
-      } finally {
-        setIsChangingStatus(false)
-      }
+          } finally {
+            setIsChangingStatus(false)
+          }
+        },
+      })
     },
     [assessmentId, isChangingStatus, alert, refetchAssessment],
   )
@@ -896,8 +868,8 @@ export function AssessmentForm({
       {/* ─── Providers ─── */}
       <Section
         icon={<Contact className="h-4 w-4" />}
-        title="Other Providers"
-        subtitle="Other providers involved with the client"
+        title="Other Specialist Providers"
+        subtitle="Specialists from the diagnosis or added directly to this assessment"
       >
         <div data-field="providerFiles" className={cn(errors.providerFiles && "rounded-xl border border-red-300 bg-red-50/40 p-3")}>
         <ProviderFilesSection
@@ -1140,7 +1112,7 @@ const BANNER_CONFIG = {
   danger:  { border: "border-red-200/80", bg: "from-red-50/90 to-red-100/50", shadow: "shadow-[0_2px_12px_rgba(239,68,68,0.08)]", iconBg: "bg-red-100 border-red-200/60", title: "text-red-800", desc: "text-red-600/80" },
 } as const
 
-const BANNER_ICONS = { read: BookOpen, active: PenLine, close: Clock, lock: Lock } as const
+const BANNER_ICONS = { active: PenLine, lock: Lock } as const
 
 function AssessmentStatusBanner({
   statusInfo,
@@ -1149,7 +1121,7 @@ function AssessmentStatusBanner({
 }: {
   statusInfo: AssessmentStatusInfo
   isChangingStatus: boolean
-  onStatusChange: (status: "lock" | "active") => void
+  onStatusChange: () => void
 }) {
   const colors = BANNER_CONFIG[statusInfo.bannerVariant]
   const Icon = BANNER_ICONS[statusInfo.status]
@@ -1163,28 +1135,16 @@ function AssessmentStatusBanner({
         <p className={`text-sm font-semibold ${colors.title}`}>{statusInfo.bannerMessage}</p>
         <p className={`text-xs mt-0.5 ${colors.desc}`}>{statusInfo.bannerDescription}</p>
       </div>
-      {statusInfo.canActivate && (
-        <Button
-          type="button"
-          variant="secondary"
-          className="shrink-0 h-9 px-4 text-xs font-semibold gap-2 rounded-xl border-amber-300 text-amber-700 hover:bg-amber-100 hover:border-amber-400"
-          onClick={() => onStatusChange("active")}
-          disabled={isChangingStatus}
-        >
-          {isChangingStatus ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <LockOpen className="h-3.5 w-3.5" />}
-          Re-Activate
-        </Button>
-      )}
       {statusInfo.canLock && (
         <Button
           type="button"
           variant="secondary"
           className="shrink-0 h-9 px-4 text-xs font-semibold gap-2 rounded-xl border-red-300 text-red-700 hover:bg-red-100 hover:border-red-400"
-          onClick={() => onStatusChange("lock")}
+          onClick={onStatusChange}
           disabled={isChangingStatus}
         >
           {isChangingStatus ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Lock className="h-3.5 w-3.5" />}
-          Lock for Billing
+          Lock Assessment
         </Button>
       )}
     </div>

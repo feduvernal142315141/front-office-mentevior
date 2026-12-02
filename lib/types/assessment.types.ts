@@ -19,7 +19,7 @@ import type { HypothesizedFunction } from "@/lib/types/data-collection.types"
 export type { HypothesizedFunction }
 
 /** Effective assessment lifecycle status from GET list/detail */
-export type AssessmentStatus = "read" | "active" | "close" | "lock"
+export type AssessmentStatus = "active" | "lock"
 export type AssessmentType = "INITIAL_ASSESSMENT" | "RE_ASSESSMENT"
 
 export type HousingType = "HOME" | "FOSTER_HOME" | "PPEC"
