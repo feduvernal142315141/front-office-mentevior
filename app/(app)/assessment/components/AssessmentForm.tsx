@@ -689,7 +689,7 @@ export function AssessmentForm({
       </Section>
 
       {/* ─── Current Medications ─── */}
-      <Section icon={<Pill className="h-4 w-4" />} title="Current Medications">
+      <Section icon={<Pill className="h-4 w-4" />} title="Current Medications" required>
         <div data-field="currentMedications" className={cn(errors.currentMedications && "rounded-xl border border-red-300 bg-red-50/40 p-3")}>
         <MedicationsSection
           medications={formData.currentMedications}
@@ -751,6 +751,7 @@ export function AssessmentForm({
         icon={<ClipboardList className="h-4 w-4" />}
         title="Assessment Conducted"
         subtitle="Instruments and procedures used during this assessment"
+        required={formData.pdfFlags.showAssessmentConducted}
         contentHidden={!formData.pdfFlags.showAssessmentConducted} headerAction={<SectionPdfToggle checked={formData.pdfFlags.showAssessmentConducted} onChange={(v) => updatePdfFlag("showAssessmentConducted", v)} disabled={isSaving} />}
       >
         <div className={cn("grid grid-cols-1 gap-2 md:grid-cols-2", errors.assessmentConductedCatalogIds && "rounded-xl border border-red-300 bg-red-50/40 p-3")} data-field="assessmentConductedCatalogIds">
@@ -795,6 +796,7 @@ export function AssessmentForm({
         icon={<ListTree className="h-4 w-4" />}
         title="ABC Data"
         subtitle="Antecedent, behavior and consequence observations"
+        required={formData.pdfFlags.showAbcDataRecording}
         contentHidden={!formData.pdfFlags.showAbcDataRecording && !Object.keys(errors).some((key) => key === "abcData" || key.startsWith("abc-date-"))} headerAction={<SectionPdfToggle checked={formData.pdfFlags.showAbcDataRecording} onChange={(v) => updatePdfFlag("showAbcDataRecording", v)} disabled={isSaving} />}
       >
         <div data-field="abcData" className={cn(errors.abcData && "rounded-xl border border-red-300 bg-red-50/40 p-3")}>
@@ -848,6 +850,7 @@ export function AssessmentForm({
         icon={<Target className="h-4 w-4" />}
         title="Categories & Items"
         subtitle={replacementSource ? "Review the category items from the latest assessment" : "Evaluate each item of the client's service plan"}
+        required
       >
         <div data-field="categoriesItems" className={cn(errors.categoriesItems && "rounded-xl border border-red-300 bg-red-50/40 p-3")}>
         <CategoryItemsSection
@@ -873,6 +876,7 @@ export function AssessmentForm({
         icon={<CalendarClock className="h-4 w-4" />}
         title="Proposed Schedule"
         subtitle="Weekly hours proposed per credential"
+        required={formData.pdfFlags.showProposedSchedule}
         contentHidden={!formData.pdfFlags.showProposedSchedule && !Object.keys(errors).some((key) => key === "proposedScheduleSection" || key.startsWith("schedule-"))} headerAction={<SectionPdfToggle checked={formData.pdfFlags.showProposedSchedule} onChange={(v) => updatePdfFlag("showProposedSchedule", v)} disabled={isSaving} />}
       >
         <div data-field="proposedScheduleSection" className={cn(errors.proposedScheduleSection && "rounded-xl border border-red-300 bg-red-50/40 p-3")}>
@@ -897,6 +901,7 @@ export function AssessmentForm({
         icon={<Contact className="h-4 w-4" />}
         title="Other Specialist Providers"
         subtitle="Specialists from the diagnosis or added directly to this assessment"
+        required
       >
         <div data-field="providerFiles" className={cn(errors.providerFiles && "rounded-xl border border-red-300 bg-red-50/40 p-3")}>
         <ProviderFilesSection
@@ -1038,6 +1043,7 @@ export function AssessmentForm({
       <Section
         icon={<Receipt className="h-4 w-4" />}
         title="Billing Codes"
+        required
         subtitle={
           draftReady && (clientDraft?.billingCodes.length ?? 0) > 0
             ? "Prefilled from the client's active prior authorization — edit units and settings as needed"
@@ -1216,10 +1222,12 @@ function SubHeading({ icon, title, className }: {
   )
 }
 
-function Section({ icon, title, subtitle, headerAction, contentHidden = false, children }: {
+function Section({ icon, title, subtitle, headerAction, required = false, contentHidden = false, children }: {
   icon: React.ReactNode
   title: string
   subtitle?: string
+  /** Indica que la sección exige contenido, sin marcar cada control interno. */
+  required?: boolean
   /** Control extra a la derecha del header (p.ej. el switch de PDF) */
   headerAction?: React.ReactNode
   /**
@@ -1234,7 +1242,15 @@ function Section({ icon, title, subtitle, headerAction, contentHidden = false, c
       <div className={`flex items-center gap-2.5 px-5 py-3 ${contentHidden ? "" : "border-b border-slate-100"}`}>
         <div className={`flex h-8 w-8 items-center justify-center rounded-lg bg-[#037ECC]/10 text-[#037ECC] ${contentHidden ? "opacity-50" : ""}`}>{icon}</div>
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <h3 className={`text-sm font-semibold ${contentHidden ? "text-slate-400" : "text-slate-900"}`}>{title}</h3>
+          <h3 className={`text-sm font-semibold ${contentHidden ? "text-slate-400" : "text-slate-900"}`}>
+            {title}
+            {required && (
+              <>
+                <span aria-hidden="true" className="ml-1 text-[#037ECC]">*</span>
+                <span className="sr-only"> (required)</span>
+              </>
+            )}
+          </h3>
           {subtitle && <span className="text-xs text-slate-400">{subtitle}</span>}
         </div>
         {headerAction && <div className="shrink-0">{headerAction}</div>}

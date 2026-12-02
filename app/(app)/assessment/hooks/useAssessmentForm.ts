@@ -1216,7 +1216,8 @@ export function useAssessmentForm({ assessmentId, assessmentType = "INITIAL_ASSE
           type: row.type.trim(),
           name: row.name.trim(),
           contactIformation: row.contactIformation.trim(),
-          ...(isEditing ? { providerOnFileId: row.providerOnFileId, providerSource: row.providerSource } : {}),
+          ...(row.providerOnFileId ? { providerOnFileId: row.providerOnFileId } : {}),
+          ...(isEditing && row.providerSource ? { providerSource: row.providerSource } : {}),
         })),
       preferenceAssessment: formData.preferenceAssessment
         .map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value.trim()]))) as AssessmentPreferenceRow[],

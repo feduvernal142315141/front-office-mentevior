@@ -27,6 +27,7 @@ import { getQueryString } from "@/lib/utils/format"
 import type { QueryModel } from "@/lib/models/queryModel"
 import { FilterOperator } from "@/lib/models/filterOperator"
 import { buildFilters } from "@/lib/utils/query-filters"
+import { deduplicateAssessmentProviderFiles } from "@/lib/modules/assessments/utils/provider-files"
 
 function parseStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return []
@@ -340,14 +341,16 @@ function normalizeAssessmentDetail(raw: Record<string, unknown>): AssessmentDeta
     consequence: str(a.consequence),
   }))
 
-  const providerFiles: AssessmentProviderFileInput[] = arr(raw.providerFiles).map((p) => ({
-    providerOnFileId: str(p.providerOnFileId) || undefined,
-    providerSource: str(p.providerSource) || undefined,
-    type: str(p.type),
-    name: str(p.name),
-    // [sic] typo del contrato; se acepta la variante corregida por si backend la arregla
-    contactIformation: str(p.contactIformation) || str(p.contactInformation),
-  }))
+  const providerFiles: AssessmentProviderFileInput[] = deduplicateAssessmentProviderFiles(
+    arr(raw.providerFiles).map((p) => ({
+      providerOnFileId: str(p.providerOnFileId) || undefined,
+      providerSource: str(p.providerSource) || undefined,
+      type: str(p.type),
+      name: str(p.name),
+      // [sic] typo del contrato; se acepta la variante corregida por si backend la arregla
+      contactIformation: str(p.contactIformation) || str(p.contactInformation),
+    })),
+  )
 
   const pdfTexts = {} as AssessmentPdfTexts
   for (const key of ASSESSMENT_PDF_TEXT_KEYS) {

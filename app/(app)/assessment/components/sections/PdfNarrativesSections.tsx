@@ -40,6 +40,7 @@ export function PdfNarrativesSections({
           icon={<FileText className="h-4 w-4" />}
           title={group.title}
           subtitle={group.subtitle}
+          required
           defaultOpen={true}
           forceOpen={errors[group.flagKey] ? true : undefined}
         >

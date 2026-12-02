@@ -16,6 +16,8 @@ interface CollapsableSectionProps {
   onToggle?: (isOpen: boolean) => void
   /** Control extra en el header (p.ej. un switch); no dispara el toggle */
   headerAction?: React.ReactNode
+  /** Indica que el bloque exige contenido, sin implicar que cada campo interno sea obligatorio. */
+  required?: boolean
 }
 
 export function CollapsableSection({
@@ -29,6 +31,7 @@ export function CollapsableSection({
   disabled = false,
   onToggle,
   headerAction,
+  required = false,
 }: CollapsableSectionProps) {
   const [isOpen, setIsOpen] = useState(defaultOpen)
 
@@ -69,6 +72,12 @@ export function CollapsableSection({
           <div className="flex-1 min-w-0 text-left">
             <h3 className="text-lg font-semibold text-gray-900 tracking-tight">
               {title}
+              {required && (
+                <>
+                  <span aria-hidden="true" className="ml-1 text-[#037ECC]">*</span>
+                  <span className="sr-only"> (required)</span>
+                </>
+              )}
             </h3>
             {subtitle && (
               <p className="text-sm text-gray-500 mt-0.5">{subtitle}</p>

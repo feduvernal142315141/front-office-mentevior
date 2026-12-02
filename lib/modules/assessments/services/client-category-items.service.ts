@@ -2,6 +2,7 @@ import { serviceGet } from "@/lib/services/baseService"
 import { parseHypothesizedFunctions } from "@/lib/constants/hypothesized-function"
 import { ASSESSMENT_PDF_DEFAULT_TEXTS } from "@/lib/constants/assessment-pdf-default-texts"
 import { ASSESSMENT_PDF_MANDATORY_FLAGS } from "@/lib/constants/assessment.constants"
+import { deduplicateAssessmentProviderFiles } from "@/lib/modules/assessments/utils/provider-files"
 import {
   ASSESSMENT_PDF_FLAG_KEYS,
   ASSESSMENT_PDF_TEXT_KEYS,
@@ -154,11 +155,15 @@ export async function getAssessmentDataByClient(
     })
     .filter((row): row is NonNullable<typeof row> => row != null)
 
-  const providerFiles = arr(raw.providerFiles).map((p) => ({
-    type: str(p.type),
-    name: str(p.name),
-    contactIformation: str(p.contactIformation) || str(p.contactInformation),
-  }))
+  const providerFiles = deduplicateAssessmentProviderFiles(
+    arr(raw.providerFiles).map((p) => ({
+      providerOnFileId: str(p.providerOnFileId) || undefined,
+      providerSource: str(p.providerSource) || undefined,
+      type: str(p.type),
+      name: str(p.name),
+      contactIformation: str(p.contactIformation) || str(p.contactInformation),
+    })),
+  )
 
   const housingMembers = arr(raw.housingMembers)
   const assessmentConductedList = arr(raw.assessmentConductedList)
