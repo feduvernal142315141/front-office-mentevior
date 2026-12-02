@@ -144,8 +144,6 @@ export interface ChartModel {
   evaluation: ObjectiveEvaluation | null
   environmentalChanges: ChartEnvironmentalChange[]
   trend: TrendInfo | null
-  /** Saved records of the range dated before treatment starts (or while it hasn't): kept, never drawn */
-  ignoredBeforeTreatment: number
   /** "YYYY-MM-DD" Start date of the first objective; null while treatment hasn't started */
   treatmentStartKey: string | null
   /** Collected days that exist but can't be plotted (e.g. Rate without session duration) */

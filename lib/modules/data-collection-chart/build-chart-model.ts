@@ -7,7 +7,6 @@ import {
   OBJECTIVE_PERIOD_INTERVAL,
   type ObjectivePeriod,
 } from "./evaluation"
-import { roundChartValue } from "./metric"
 import {
   objectiveCriteriaLabel,
   objectiveStoLabel,
@@ -17,7 +16,7 @@ import {
 import { isAggregatedInterval, periodBounds, resolveChartPeriod, type ChartPeriod } from "./periods"
 import { resolveTreatmentLineX } from "./phases"
 import { computeTrendInfo } from "./trend"
-import { isTreatmentDay, treatmentStartKey } from "./treatment"
+import { treatmentStartKey } from "./treatment"
 import type {
   ChartColumn,
   ChartEnvironmentalChange,
@@ -43,13 +42,14 @@ interface DayPoint {
 /**
  * Single source of truth for every data collection chart.
  *
- * Two series, one per phase, so a data path never crosses the phase change:
+ * Two series, split by where each value comes from (same rule as the backend PDFs):
  * - baseline: only the configured baselines (hidden ones excluded). They are always drawn,
  *   whatever the selected range: the range only moves the treatment.
- * - treatment: collected values — saved records, overlaid with what is typed on screen — from
- *   the first STO's Start date on. Before that day treatment hasn't started and no data may
- *   exist, so anything collected earlier (or while no STO has a Start date) is ignored and only
- *   counted in `ignoredBeforeTreatment`. A saved zero is data and is plotted.
+ * - data collection: collected values — saved records, overlaid with what is typed on screen —
+ *   on their own date, even before the first STO's Start date or on a baseline day. Capture is
+ *   blocked before treatment starts, so earlier values can only be older data, and hiding them
+ *   would hide real records. A saved zero is data and is plotted.
+ * The Treatment line marks the first STO's Start date; it isn't drawn while no STO has one.
  */
 export function buildChartModel(input: ChartSeriesInput): ChartModel {
   const { rangeDays, interval, objectives, compact = false } = input
@@ -58,7 +58,7 @@ export function buildChartModel(input: ChartSeriesInput): ChartModel {
   const treatmentKey = treatmentStartKey(objectives)
   const treatmentStart = treatmentKey ? parseLocalDate(treatmentKey) : null
 
-  const days = buildDayPoints(input, treatmentKey)
+  const days = buildDayPoints(input)
   const columns = isAggregated
     ? aggregateColumns(days, input, treatmentStart)
     : dailyColumns(days, input)
@@ -68,24 +68,30 @@ export function buildChartModel(input: ChartSeriesInput): ChartModel {
   const xForDate = (iso: string) => xByKey.get(resolveChartPeriod(parseLocalDate(iso), interval, compact).key)
 
   const treatmentX = stos.length > 0 ? xForDate(stos[0].startDate) : undefined
-  const treatmentLineX = resolveTreatmentLineX({
-    points: columns,
-    treatmentX,
-    treatmentStart,
-    lastDrawnDay: rangeDays.length > 0 ? rangeDays[rangeDays.length - 1] : null,
-    xMin: columns[0]?.x ?? 0,
-    hasTreatmentData: columns.some((c) => c.value != null),
-  })
+  // Without an STO Start date treatment hasn't started: collected values alone don't make a phase
+  const treatmentLineX = treatmentStart
+    ? resolveTreatmentLineX({
+        points: columns,
+        treatmentX,
+        treatmentStart,
+        lastDrawnDay: rangeDays.length > 0 ? rangeDays[rangeDays.length - 1] : null,
+        xMin: columns[0]?.x ?? 0,
+        hasTreatmentData: columns.some((c) => c.value != null),
+      })
+    : null
 
+  // One dashed line per mastered STO, right after its End date: the next STO starts there, so
+  // its Start date doesn't get a second line
+  const lastX = columns.length > 0 ? columns[columns.length - 1].x : null
   const phaseLines = new Set<number>()
   const stoRanges: ChartStoRange[] = []
   stos.forEach((sto, index) => {
-    const startX = xForDate(sto.startDate)
-    const endX = sto.endDate ? xForDate(sto.endDate) : undefined
-    // The treatment line already marks the column where the first phase starts
-    if (startX !== undefined && startX !== treatmentX) phaseLines.add(startX)
-    if (endX !== undefined) phaseLines.add(endX)
     if (!sto.endDate) return
+    const endX = xForDate(sto.endDate)
+    const nextStart = stos[index + 1]?.startDate
+    const nextX = nextStart ? xForDate(nextStart) : undefined
+    if (endX !== undefined) phaseLines.add(lastX !== null && endX < lastX ? endX + 0.5 : endX)
+    else if (nextX !== undefined && nextX > (columns[0]?.x ?? 0)) phaseLines.add(nextX - 0.5)
     // The label spans the visible part of the phase, even if it started before the first column
     const from = columns.find((c) => c.span.to >= sto.startDate.slice(0, 10))
     const to = [...columns].reverse().find((c) => c.span.from <= sto.endDate!.slice(0, 10))
@@ -149,15 +155,11 @@ export function buildChartModel(input: ChartSeriesInput): ChartModel {
     unplottedDateKeys: days.filter((d) => d.unplotted && rangeKeys.has(d.dateKey)).map((d) => d.dateKey),
     summary: summarize(days.filter((d) => rangeKeys.has(d.dateKey))),
     treatmentStartKey: treatmentKey,
-    ignoredBeforeTreatment: input.records.filter((r) => {
-      const key = r.date.slice(0, 10)
-      return rangeKeys.has(key) && !isTreatmentDay(key, treatmentKey)
-    }).length,
   }
 }
 
 /** One entry per day that may appear: the selected range plus every configured baseline */
-function buildDayPoints(input: ChartSeriesInput, treatmentKey: string | null): DayPoint[] {
+function buildDayPoints(input: ChartSeriesInput): DayPoint[] {
   const { metric, rangeDays, baselines, records, live, baselineEdits } = input
   const rangeKeys = new Set(rangeDays.map(getDateKey))
 
@@ -176,11 +178,9 @@ function buildDayPoints(input: ChartSeriesInput, treatmentKey: string | null): D
 
   return [...keys].sort().map((dateKey) => {
     const baseline = baselineByKey.get(dateKey)
-    // Nothing is collected before treatment starts: data of those days is left out
-    const isTreatment = isTreatmentDay(dateKey, treatmentKey)
-    const record = isTreatment ? recordByKey.get(dateKey) : undefined
+    const record = recordByKey.get(dateKey)
     const typed = live?.[dateKey]
-    const raw = (isTreatment ? typed?.value : null) ?? record?.value ?? null
+    const raw = typed?.value ?? record?.value ?? null
     const plotted = raw == null ? null : metric.plotRecord(raw, dateKey, record?.appointmentId)
 
     const typedNote = typed?.note?.trim() ?? ""
@@ -190,24 +190,19 @@ function buildDayPoints(input: ChartSeriesInput, treatmentKey: string | null): D
     const dayNotes =
       baseline && typed?.value == null
         ? [typedNote || baseline.note, savedNote]
-        : isTreatment
-          ? [typed ? typedNote : savedNote, baseline?.note ?? ""]
-          : []
+        : [typed ? typedNote : savedNote, baseline?.note ?? ""]
     const notes = [...new Set(dayNotes.filter(Boolean))]
 
     const collected = plotted?.value ?? null
-    const isBaselineDay = baseline !== undefined
 
+    // A baseline and a collection on the same day are two points, one in each series
     return {
       dateKey,
-      value: isBaselineDay ? null : collected,
-      baselineValue: isBaselineDay ? baseline.value : null,
-      detail:
-        isBaselineDay && collected != null
-          ? `Data collected this day: ${roundChartValue(collected)}${metric.valueSuffix}`
-          : plotted?.detail,
+      value: collected,
+      baselineValue: baseline?.value ?? null,
+      detail: plotted?.detail,
       notes,
-      unplotted: !isBaselineDay && raw != null && collected == null,
+      unplotted: raw != null && collected == null,
     }
   })
 }

@@ -126,14 +126,7 @@ export function DataCollectionChart({
           <p className="mt-2 text-xs text-slate-500">
             {model.treatmentStartKey === null
               ? TREATMENT_NOT_STARTED_MESSAGE
-              : "No treatment data in the selected range. Choose a wider range or another period to see recorded values."}
-          </p>
-        )}
-        {model.ignoredBeforeTreatment > 0 && (
-          <p className="mt-2 text-xs text-slate-400">
-            {model.ignoredBeforeTreatment} collection{model.ignoredBeforeTreatment !== 1 ? "s" : ""} in this range{" "}
-            {model.ignoredBeforeTreatment !== 1 ? "are" : "is"} dated before treatment start and not shown: data is only
-            collected from the first objective&apos;s Start date on.
+              : "No collected data in the selected range. Choose a wider range or another period to see recorded values."}
           </p>
         )}
         {hasPartial && (

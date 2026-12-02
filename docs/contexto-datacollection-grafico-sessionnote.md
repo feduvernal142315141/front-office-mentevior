@@ -158,11 +158,13 @@ las diferencias entre tipos viven en `metric.ts`.
 
 - **Inicio de tratamiento = Start date del objetivo 1 (STO1) del item** (`lib/modules/data-collection-chart/treatment.ts`).
   Regla de negocio (Rose, 2026-12-01): no se colecta data antes de esa fecha.
-- Una serie por fase, y la línea de datos **nunca cruza** el cambio de fase:
-  **baseline** = solo los baselines configurados (`show !== false`), **siempre visibles con cualquier filtro**;
-  **treatment** = datos recolectados desde el inicio de tratamiento. Los filtros solo mueven el tratamiento.
-- Lo recolectado antes del inicio (o sin STO con Start date) **no se grafica** ni cuenta en estadísticas; la
-  gráfica avisa cuántas collections quedaron fuera (`ignoredBeforeTreatment`). No se borran.
+- Dos series **por origen del registro**, igual que los PDF de Assessment, Reassessment y Clinical Monthly
+  (reporte 2026-12-02): **baseline** (rojo) = solo los baselines configurados (`show !== false`), **siempre
+  visibles con cualquier filtro**; **data collection** (azul) = cada collection en su fecha, aunque sea anterior
+  al STO1, caiga en un día de baseline o el item no tenga STO. Un día con baseline y collection muestra los dos
+  puntos. Los filtros solo mueven el rango de las collections.
+- La línea Treatment marca el Start date del STO1 y no se dibuja si ningún STO tiene Start date. Como la captura
+  está bloqueada antes del inicio, una collection previa solo puede ser data antigua: se muestra, no se oculta.
 - Captura: datasheets y session note bloquean valor y environmental change antes del inicio, con el mensaje
   *"Start treatment to collect data and update the appointment date if necessary."* Las citas sí se pueden crear.
 - Un **0 guardado es un dato** y se grafica. En Frequency, Rate y Percentage una celda en 0 sin registro cuenta como vacía.
@@ -183,12 +185,13 @@ las diferencias entre tipos viven en `metric.ts`.
 - Export PDF: la gráfica se dibuja sin scroll (`components/data-collection-chart/print-layout.ts`).
 - Rangos largos: el scroll abre en el último dato y el eje Y queda fijo (`FixedYAxis`).
 - Semanal/mensual: un período sin terminar o cortado por el rango se marca con `*` y punto punteado.
-- Un salto de fechas entre los baselines y el rango se marca con `//` en el eje.
+- Un salto de fechas entre los baselines y el rango se marca con `//` en el eje (indica días omitidos, no es un dato).
 - Semanal: la etiqueta lleva el año (`Wk 10/11/2026`).
 - Charts del cliente: selector "Show" para ver las collections del PDF de un Assessment / Reassessment
   (`assessmentId` en `GET /client-data-collection` y `…/by-category-id`), sin filtros y en vista diaria.
 - La opción "Unpin" del dataset Baseline se quitó de la configuración: el baseline siempre se muestra.
-- Marcas: Treatment sólida negra · fase STO discontinua gris · environmental change punteada teal ·
+- Marcas: Treatment sólida negra · **una** discontinua gris por STO cumplido, justo después de su End date
+  (el inicio del STO siguiente no lleva otra línea) · environmental change punteada teal ·
   objetivo raya-punto con la etiqueta fuera del área. Las píldoras van encima del área de datos.
 - Sin datos en el rango se muestra un mensaje en lugar de ejes vacíos.
 - Monthly muestra el año completo y deshabilita los presets; Custom parte del rango visible.
