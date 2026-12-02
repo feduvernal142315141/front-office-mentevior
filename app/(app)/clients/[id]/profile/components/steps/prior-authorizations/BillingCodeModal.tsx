@@ -72,8 +72,9 @@ export function BillingCodeModal({
 
   const billingCodeOptions = billingCodes
     .filter(
+      // The /billing-code list doesn't include `active`: only a code explicitly marked inactive is hidden
       (bc) =>
-        bc.active &&
+        bc.active !== false &&
         (!usedBillingCodeIds.includes(bc.id) || editingCode?.billingCodeId === bc.id)
     )
     .map((bc) => ({

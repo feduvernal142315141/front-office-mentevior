@@ -15,6 +15,8 @@ interface UseClientDataCollectionValuesParams {
   clientServicePlanCategoryItemId: string
   startDate: string // YYYY-MM-DD
   endDate: string   // YYYY-MM-DD
+  /** The collections of an Assessment / Reassessment PDF; the dates are then not needed */
+  assessmentId?: string | null
 }
 
 interface UseClientDataCollectionValuesResult {
@@ -33,13 +35,15 @@ export function useClientDataCollectionValues(
   params: UseClientDataCollectionValuesParams,
 ): UseClientDataCollectionValuesResult {
   const { clientServicePlanCategoryItemId, startDate, endDate } = params
+  const assessmentId = params.assessmentId ?? undefined
+  const hasQuery = !!clientServicePlanCategoryItemId && (!!assessmentId || (!!startDate && !!endDate))
   const [records, setRecords] = useState<ClientDataCollectionRecord[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const fetch = useCallback(async () => {
-    if (!clientServicePlanCategoryItemId || !startDate || !endDate) {
+    if (!hasQuery) {
       setRecords([])
       setIsLoading(false)
       return
@@ -53,6 +57,7 @@ export function useClientDataCollectionValues(
         clientServicePlanCategoryItemId,
         startDate,
         endDate,
+        assessmentId,
       })
       setRecords(data)
     } catch (err) {
@@ -61,13 +66,13 @@ export function useClientDataCollectionValues(
     } finally {
       setIsLoading(false)
     }
-  }, [clientServicePlanCategoryItemId, startDate, endDate])
+  }, [clientServicePlanCategoryItemId, startDate, endDate, assessmentId, hasQuery])
 
   useEffect(() => {
     let active = true
 
     void (async () => {
-      if (!clientServicePlanCategoryItemId || !startDate || !endDate) {
+      if (!hasQuery) {
         setRecords([])
         return
       }
@@ -80,6 +85,7 @@ export function useClientDataCollectionValues(
           clientServicePlanCategoryItemId,
           startDate,
           endDate,
+          assessmentId,
         })
         if (!active) return
         setRecords(data)
@@ -95,7 +101,7 @@ export function useClientDataCollectionValues(
     return () => {
       active = false
     }
-  }, [clientServicePlanCategoryItemId, startDate, endDate])
+  }, [clientServicePlanCategoryItemId, startDate, endDate, assessmentId, hasQuery])
 
   const recordsByDate = useCallback(() => {
     const map = new Map<string, ClientDataCollectionRecord>()

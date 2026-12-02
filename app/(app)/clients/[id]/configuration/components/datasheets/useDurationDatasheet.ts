@@ -11,6 +11,7 @@ import {
 } from "./duration-datasheet.types"
 import { getDateKey, parseLocalDate } from "./datasheet-utils"
 import { mergeSavedEntries } from "./merge-saved-records"
+import { isTreatmentDay } from "@/lib/modules/data-collection-chart/treatment"
 
 export type RangeMode = "week" | "month" | "custom"
 
@@ -19,6 +20,8 @@ export function useDurationDatasheet(
   dailyValueMethod: ServicePlanValueType,
   weeklyValueMethod: ServicePlanValueType,
   baselines?: ClientServicePlanItemBaseline[],
+  /** First objective's Start date: footer stats only count treatment days */
+  treatmentStart: string | null = null,
 ) {
   const [anchorDate, setAnchorDate] = useState(() => new Date())
   const [rangeMode, setRangeMode] = useState<RangeMode>("week")
@@ -275,7 +278,7 @@ export function useDurationDatasheet(
     for (const day of rangeDays) {
       const key = getDateKey(day)
       const entry = entries[key]
-      if (!entry) continue
+      if (!entry || !isTreatmentDay(key, treatmentStart)) continue
       const agg = calculateDailyAggregate(entry, dailyValueMethod)
       if (agg !== null) dailyAggs.push(agg)
     }
@@ -284,7 +287,7 @@ export function useDurationDatasheet(
       return Math.round(dailyAggs.reduce((a, b) => a + b, 0) * 100) / 100
     }
     return Math.round((dailyAggs.reduce((a, b) => a + b, 0) / dailyAggs.length) * 100) / 100
-  }, [entries, rangeDays, dailyValueMethod, weeklyValueMethod])
+  }, [entries, rangeDays, dailyValueMethod, weeklyValueMethod, treatmentStart])
 
   const monthlyAverage = useMemo(() => {
     const monthStart = startOfMonth(anchorDate)
@@ -294,7 +297,7 @@ export function useDurationDatasheet(
     while (cursor <= monthEnd) {
       const key = getDateKey(cursor)
       const entry = entries[key]
-      if (entry) {
+      if (entry && isTreatmentDay(key, treatmentStart)) {
         const agg = calculateDailyAggregate(entry, dailyValueMethod)
         if (agg !== null) dailyAggs.push(agg)
       }
@@ -302,7 +305,7 @@ export function useDurationDatasheet(
     }
     if (dailyAggs.length === 0) return 0
     return Math.round((dailyAggs.reduce((a, b) => a + b, 0) / dailyAggs.length) * 100) / 100
-  }, [entries, anchorDate, dailyValueMethod])
+  }, [entries, anchorDate, dailyValueMethod, treatmentStart])
 
   const staffAvatars = useMemo(() => {
     const set = new Set<string>()

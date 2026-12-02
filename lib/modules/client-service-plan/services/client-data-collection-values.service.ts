@@ -7,18 +7,28 @@ import type {
   ClientDataCollectionByItemGroup,
 } from "@/lib/types/client-data-collection.types"
 
+/** Query string of a data collection request: an assessment's collections, or a date range */
+function collectionParams(range: { startDate?: string; endDate?: string; assessmentId?: string }): URLSearchParams {
+  const params = new URLSearchParams()
+  if (range.assessmentId) {
+    params.set("assessmentId", range.assessmentId)
+    return params
+  }
+  params.set("startDate", range.startDate ?? "")
+  params.set("endDate", range.endDate ?? "")
+  return params
+}
+
 /**
  * GET /client-data-collection
- * Fetch data collection records for an item within a date range.
+ * Data collection records of an item within a date range, or — with `assessmentId` — the
+ * collections the Assessment / Reassessment PDF uses.
  */
 export async function getClientDataCollectionValues(
   query: ClientDataCollectionQuery,
 ): Promise<ClientDataCollectionRecord[]> {
-  const params = new URLSearchParams({
-    clientServicePlanCategoryItemId: query.clientServicePlanCategoryItemId,
-    startDate: query.startDate,
-    endDate: query.endDate,
-  })
+  const params = collectionParams(query)
+  params.set("clientServicePlanCategoryItemId", query.clientServicePlanCategoryItemId)
 
   const response = await serviceGet<unknown>(`/client-data-collection?${params.toString()}`)
 
@@ -32,17 +42,19 @@ export async function getClientDataCollectionValues(
 }
 
 /**
- * GET /client-data-collection/by-category-id/{categoryId}?startDate&endDate
+ * GET /client-data-collection/by-category-id/{categoryId}?startDate&endDate | ?assessmentId
  *
  * Todas las data collections de los items no eliminados de la categoría en el
- * rango. Un item sin datos en el rango llega con `dataCollection: []`.
+ * rango. Un item sin datos en el rango llega con `dataCollection: []`. Con
+ * `assessmentId` devuelve las collections que usa el PDF de esa evaluación.
  */
 export async function getClientDataCollectionValuesByCategory(
   categoryId: string,
   startDate: string,
   endDate: string,
+  assessmentId?: string,
 ): Promise<ClientDataCollectionByItemGroup[]> {
-  const params = new URLSearchParams({ startDate, endDate })
+  const params = collectionParams({ startDate, endDate, assessmentId })
   const response = await serviceGet<unknown>(
     `/client-data-collection/by-category-id/${encodeURIComponent(categoryId)}?${params.toString()}`,
   )

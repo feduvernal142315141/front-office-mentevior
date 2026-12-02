@@ -26,6 +26,7 @@ import type { InterventionCatalog97156Item } from "@/lib/modules/appointment-not
 import type { AppointmentNoteCategory, ParticipantCatalogItem, NoteStatus } from "@/lib/types/appointment-note.types"
 import { SessionItemChartPanel } from "./SessionItemChartPanel"
 import { SessionCategoryCard } from "./SessionCategoryCard"
+import { itemsBeforeTreatment } from "@/lib/modules/appointment-notes/utils/treatment-gate"
 import { OtherTeachingMethodField } from "./OtherTeachingMethodField"
 
 interface CaregiverOption {
@@ -109,6 +110,11 @@ export function SessionNote97156Form({
   const saveDisabled = !statusInfo.canSave
 
   const categoriesWithItems = categories.filter((c) => c.items.length > 0)
+  // Items whose treatment hasn't started on this session's date can't collect data
+  const lockedItemIds = useMemo(
+    () => itemsBeforeTreatment(categories, serviceDetails?.date),
+    [categories, serviceDetails?.date],
+  )
   const categoriesEmpty = categories.filter((c) => c.items.length === 0)
 
   const [activeChartItems, setActiveChartItems] = useState<Record<string, string>>({})
@@ -327,6 +333,7 @@ export function SessionNote97156Form({
                       onValueChange={updateItemValue}
                       onEnvChangeChange={updateItemEnvironmentalChange}
                       itemErrors={itemErrors}
+                      lockedItemIds={lockedItemIds}
                       disabled={dataCollectionDisabled}
                       activeItemId={activeChartItems[category.id]}
                       onItemFocus={(itemId) => handleItemFocus(category.id, itemId)}

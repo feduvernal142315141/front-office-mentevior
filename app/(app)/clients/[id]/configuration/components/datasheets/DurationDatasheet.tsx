@@ -17,7 +17,9 @@ import { useDurationDatasheet } from "./useDurationDatasheet"
 import { getDateKey, parseLocalDate, calculateDailyAggregate } from "./duration-datasheet.types"
 import {
   DatasheetGridFrame, DatasheetHeader, RowLabel, NoteButton, SaveBar, AnimatePresence,
+  TreatmentNotStartedNotice,
 } from "./shared-datasheet-components"
+import { isTreatmentDay, treatmentStartKey } from "@/lib/modules/data-collection-chart/treatment"
 import { DatasheetChart } from "./DatasheetChart"
 import { appointmentsForDates } from "./appointments-for-dates"
 import { editedBaselineValues, liveFromEntries } from "@/lib/modules/data-collection-chart/inputs"
@@ -44,7 +46,10 @@ export function DurationDatasheet({ clientId, activeItem, categoryTypeName, dcCo
   const dailyLabel = dailyValueMethod === ServicePlanValueType.TOTAL ? "Daily total" : "Daily average"
   const weeklyLabel = weeklyValueMethod === ServicePlanValueType.TOTAL ? "Weekly total" : "Weekly average"
 
-  const ds = useDurationDatasheet(numberOfRecordings, dailyValueMethod, weeklyValueMethod, activeItem.baseline)
+  // Data is only collected from the first objective's Start date on (treatment start)
+  const treatmentStart = treatmentStartKey(activeItem.objetive)
+  const canCollect = (dateKey: string) => isTreatmentDay(dateKey, treatmentStart)
+  const ds = useDurationDatasheet(numberOfRecordings, dailyValueMethod, weeklyValueMethod, activeItem.baseline, treatmentStart)
 
   // Gap detection
   const gapDateKeys = useMemo(() => {
@@ -202,6 +207,11 @@ export function DurationDatasheet({ clientId, activeItem, categoryTypeName, dcCo
         onChangeMode={ds.changeMode} onGoToDate={ds.goToDate} onSetRange={ds.setRange}
       />
 
+      {displayDays.some((day) => {
+        const key = getDateKey(day)
+        return !ds.isBaselineDate(key) && !canCollect(key) && clientAppointments.appointmentsByDate.has(key)
+      }) && <TreatmentNotStartedNotice />}
+
       <DatasheetGridFrame maxHeightClass="max-h-[min(35vh,340px)]">
           <div className={ds.rangeMode === "month" ? "min-w-350" : "min-w-270"}>
             {/* Column Headers */}
@@ -233,7 +243,7 @@ export function DurationDatasheet({ clientId, activeItem, categoryTypeName, dcCo
                       <span className={cn("font-bold leading-none", ds.rangeMode === "month" ? "text-sm" : "text-lg")}>{format(day, "dd")}</span>
                       <span className={cn("font-semibold uppercase leading-none mt-0.5", ds.rangeMode === "month" ? "text-[8px]" : "text-[10px]", today ? "text-white/80" : "text-slate-400")}>{format(day, "MMM")}</span>
                     </div>
-                    {!isBaseline && clientAppointments.appointmentsByDate.get(key)?.blocked === false && (
+                    {!isBaseline && canCollect(key) && clientAppointments.appointmentsByDate.get(key)?.blocked === false && (
                       <div className="flex items-center gap-0.5" title="Editable"><CalendarCheck2 className="h-3 w-3 text-emerald-700" /></div>
                     )}
                   </div>
@@ -252,7 +262,7 @@ export function DurationDatasheet({ clientId, activeItem, categoryTypeName, dcCo
                   const today = ds.isToday(day)
                   const isBaseline = ds.isBaselineDate(key)
                   const appointment = clientAppointments.appointmentsByDate.get(key)
-                  const isEditable = canEdit && (isBaseline || (appointment != null && !(appointment.blocked ?? false)))
+                  const isEditable = canEdit && (isBaseline || (appointment != null && !(appointment.blocked ?? false) && canCollect(key)))
                   const value = entry.recordings[idx]
                   return (
                     <div key={key} className={cn("flex items-center justify-center px-2 py-2", isBaseline && "bg-red-50/60", today && !isBaseline && "bg-[#037ECC]/3", !isEditable && "opacity-30", isEditable && !isBaseline && "bg-emerald-100/60")}>
@@ -326,7 +336,7 @@ export function DurationDatasheet({ clientId, activeItem, categoryTypeName, dcCo
                 const today = ds.isToday(day)
                 const isBaseline = ds.isBaselineDate(key)
                 const noteAppt = clientAppointments.appointmentsByDate.get(key)
-                const isNoteEditable = canEdit && (isBaseline || (noteAppt != null && !(noteAppt.blocked ?? false)))
+                const isNoteEditable = canEdit && (isBaseline || (noteAppt != null && !(noteAppt.blocked ?? false) && canCollect(key)))
                 return (
                   <div key={key} className={cn("flex items-center justify-center px-2 py-3", isBaseline && "bg-red-50/60", today && !isBaseline && "bg-[#037ECC]/3")}>
                     <NoteButton value={entry.environmentalNote} onChange={(v) => ds.setNote(key, v)} dateLabel={format(day, "MMM dd")} disabled={!isNoteEditable} />
