@@ -356,6 +356,10 @@ export interface AssessmentBackgroundFields {
 export interface SaveAssessmentDto extends AssessmentBackgroundFields, AssessmentPdfTextsPayload, AssessmentPdfFlags {
   clientId: string
   assessmentType: AssessmentType
+  providerSignatureImage: string | null
+  clientCaregiverId: string | null
+  caregiverSignatureImage: string | null
+  caregiverSignatureChecked: boolean | null
   replacementAssessmentId?: string
   replacementAssessmentUpdatedAt?: string | number | null
   schoolName: string
@@ -478,6 +482,13 @@ export interface AssessmentDetail extends AssessmentBackgroundFields, Assessment
   assessmentType: AssessmentType
   clientId: string
   clientName: string
+  providerId: string
+  providerName: string
+  providerSignatureImage: string | null
+  clientCaregiverId: string
+  caregiverSignatureImage: string | null
+  caregiverSignatureChecked: boolean
+  caregiverSignatureRegisteredAt: string | null
   schoolName: string
   /** HH:mm (normalizado desde HH:mm:ss para los pickers) */
   timeInit: string

@@ -88,6 +88,10 @@ export interface ScheduleRow {
 
 export interface AssessmentFormData extends AssessmentBackgroundFields {
   clientId: string
+  providerSignatureImage: string | null
+  clientCaregiverId: string
+  caregiverSignatureImage: string | null
+  caregiverSignatureChecked: boolean
   // School
   schoolName: string
   /** HH:mm (el payload agrega los segundos) */
@@ -290,6 +294,10 @@ export const EMPTY_CATEGORY_ITEM: CategoryItemFormValue = {
 /** Los textos clínicos parten en "N/A" (convención del ejemplo del contrato; nada es requerido) */
 const EMPTY_FORM: AssessmentFormData = {
   clientId: "",
+  providerSignatureImage: null,
+  clientCaregiverId: "",
+  caregiverSignatureImage: null,
+  caregiverSignatureChecked: false,
   schoolName: "",
   timeInit: "",
   timeEnd: "",
@@ -447,6 +455,10 @@ function formDataFromAssessment(assessment: AssessmentDetail): AssessmentFormDat
 
   return {
     clientId: assessment.clientId ?? "",
+    providerSignatureImage: assessment.providerSignatureImage,
+    clientCaregiverId: assessment.clientCaregiverId ?? "",
+    caregiverSignatureImage: assessment.caregiverSignatureImage,
+    caregiverSignatureChecked: assessment.caregiverSignatureChecked,
     schoolName: assessment.schoolName ?? "",
     timeInit: assessment.timeInit ?? "",
     timeEnd: assessment.timeEnd ?? "",
@@ -699,7 +711,13 @@ export function useAssessmentForm({ assessmentId, assessmentType = "INITIAL_ASSE
 
     pendingReplacementId.current = source.id
     setReplacementSource(source)
-    setFormData(formDataFromAssessment(source))
+    setFormData({
+      ...formDataFromAssessment(source),
+      providerSignatureImage: null,
+      clientCaregiverId: "",
+      caregiverSignatureImage: null,
+      caregiverSignatureChecked: false,
+    })
     setEditedAssessmentType("RE_ASSESSMENT")
     setErrors({})
     return true
@@ -1102,6 +1120,14 @@ export function useAssessmentForm({ assessmentId, assessmentType = "INITIAL_ASSE
     return {
       clientId: formData.clientId,
       assessmentType: selectedAssessmentType,
+      providerSignatureImage: formData.providerSignatureImage,
+      clientCaregiverId: formData.caregiverSignatureImage || formData.caregiverSignatureChecked
+        ? formData.clientCaregiverId || null
+        : null,
+      caregiverSignatureImage: formData.caregiverSignatureImage,
+      caregiverSignatureChecked: formData.caregiverSignatureImage
+        ? false
+        : formData.caregiverSignatureChecked || null,
       ...(pendingReplacementId.current ? {
         replacementAssessmentId: pendingReplacementId.current,
         replacementAssessmentUpdatedAt: replacementSource?.updateAt,

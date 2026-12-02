@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -63,6 +63,7 @@ import {
   lockAssessment,
 } from "@/lib/modules/assessments/services/assessments.service"
 import { usePermission } from "@/lib/hooks/use-permission"
+import { useAuth } from "@/lib/hooks/use-auth"
 import { useAlert } from "@/lib/contexts/alert-context"
 import { useUnsavedChangesRegistration } from "@/lib/contexts/unsaved-changes-context"
 import { useDirtyBaseline } from "@/lib/hooks/use-dirty-baseline"
@@ -84,6 +85,7 @@ import { ProposedScheduleSection } from "./sections/ProposedScheduleSection"
 import { ProviderFilesSection } from "./sections/ProviderFilesSection"
 import { PreferenceAssessmentSection } from "./sections/PreferenceAssessmentSection"
 import { SectionPdfToggle } from "./sections/SectionPdfToggle"
+import { AssessmentSignaturesSection } from "./sections/AssessmentSignaturesSection"
 import type { AssessmentType } from "@/lib/types/assessment.types"
 
 /** El contrato persiste el valor como String; el PDF muestra Yes/No */
@@ -117,6 +119,7 @@ export function AssessmentForm({
 }: AssessmentFormProps) {
   const router = useRouter()
   const alert = useAlert()
+  const { user } = useAuth()
   const { block: canBlock, create, edit } = usePermission()
   const canLockAssessment = canBlock(PermissionModule.ASSESSMENT)
 
@@ -126,6 +129,7 @@ export function AssessmentForm({
   const [showTypeConfirmation, setShowTypeConfirmation] = useState(false)
   const [isReplacing, setIsReplacing] = useState(false)
   const [replacementError, setReplacementError] = useState<string | null>(null)
+  const [showSignatureErrors, setShowSignatureErrors] = useState(false)
 
   const {
     formRef,
@@ -184,6 +188,19 @@ export function AssessmentForm({
     hasServicePlanFieldChanges,
     isSaving,
   } = useAssessmentForm({ assessmentId, assessmentType })
+
+  useEffect(() => {
+    const hasCaregiverSignature = Boolean(formData.caregiverSignatureImage)
+      || formData.caregiverSignatureChecked
+    if (formData.providerSignatureImage && formData.clientCaregiverId && hasCaregiverSignature) {
+      setShowSignatureErrors(false)
+    }
+  }, [
+    formData.providerSignatureImage,
+    formData.clientCaregiverId,
+    formData.caregiverSignatureImage,
+    formData.caregiverSignatureChecked,
+  ])
 
   const formSnapshot = useMemo(
     () => JSON.stringify([formData, isEditing ? selectedAssessmentType : null, replacementSource?.id]),
@@ -287,6 +304,13 @@ export function AssessmentForm({
   const handleStatusChange = useCallback(
     async () => {
       if (!assessmentId || isChangingStatus) return
+      const hasCaregiverSignature = Boolean(formData.caregiverSignatureImage)
+        || formData.caregiverSignatureChecked
+      if (!formData.providerSignatureImage || !formData.clientCaregiverId || !hasCaregiverSignature) {
+        setShowSignatureErrors(true)
+        toast.error("Provider and parent/guardian signatures are required before locking")
+        return
+      }
       alert.confirm({
         title: "Lock Assessment",
         description:
@@ -296,7 +320,10 @@ export function AssessmentForm({
         onConfirm: async () => {
           setIsChangingStatus(true)
           try {
-            const result = await lockAssessment(assessmentId)
+            const savedId = await handleSubmit()
+            if (!savedId) return
+            rebaseline()
+            const result = await lockAssessment(savedId)
             if (result) {
               await refetchAssessment()
               toast.success("Assessment locked")
@@ -309,7 +336,7 @@ export function AssessmentForm({
         },
       })
     },
-    [assessmentId, isChangingStatus, alert, refetchAssessment],
+    [assessmentId, isChangingStatus, formData, alert, handleSubmit, rebaseline, refetchAssessment],
   )
 
   if (isEditing && detailLoading) {
@@ -1042,6 +1069,23 @@ export function AssessmentForm({
         errors={errors}
         disabled={fieldsDisabled}
         onUpdate={updatePdfText}
+      />
+
+      <AssessmentSignaturesSection
+        clientId={formData.clientId}
+        providerId={assessment?.providerId || user?.id || ""}
+        providerName={assessment?.providerName || user?.name || ""}
+        providerSignatureImage={formData.providerSignatureImage}
+        clientCaregiverId={formData.clientCaregiverId}
+        caregiverSignatureImage={formData.caregiverSignatureImage}
+        caregiverSignatureChecked={formData.caregiverSignatureChecked}
+        documentDate={assessment?.createAt}
+        disabled={fieldsDisabled}
+        showRequiredErrors={showSignatureErrors}
+        onProviderSignatureChange={(value) => updateField("providerSignatureImage", value)}
+        onClientCaregiverChange={(value) => updateField("clientCaregiverId", value)}
+        onCaregiverSignatureChange={(value) => updateField("caregiverSignatureImage", value)}
+        onCaregiverSignatureCheckedChange={(value) => updateField("caregiverSignatureChecked", value)}
       />
       </div>
 
