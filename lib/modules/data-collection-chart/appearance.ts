@@ -29,7 +29,7 @@ export interface ChartAppearance {
     /** null = no trend line */
     trendlineColor: string | null
   }
-  baseline: { color: string; pointStyle: PointStyle; pinned: boolean }
+  baseline: { color: string; pointStyle: PointStyle }
   xAxis: { title: string; onTop: boolean; showGrid: boolean }
   yAxis: { title: string; onRight: boolean; showGrid: boolean; suggestedMin?: number; suggestedMax?: number }
   target: {
@@ -94,7 +94,6 @@ export function resolveChartAppearance(
     baseline: {
       color: baseline?.borderColor || DEFAULT_BASELINE_COLOR,
       pointStyle: baseline?.pointStyle ?? PointStyle.CIRCLE,
-      pinned: baseline?.unpin !== true,
     },
     xAxis: {
       title: chart.xAxis?.title ?? "",

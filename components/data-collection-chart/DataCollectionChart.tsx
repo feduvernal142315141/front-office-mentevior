@@ -9,6 +9,7 @@ import type { ChartAppearance } from "@/lib/modules/data-collection-chart/appear
 import { OBJECTIVE_PERIOD_INTERVAL } from "@/lib/modules/data-collection-chart/evaluation"
 import type { ChartMetric, ChartModel } from "@/lib/modules/data-collection-chart/types"
 import type { EnvironmentalChangesDisplay } from "@/lib/types/data-collection.types"
+import { TREATMENT_NOT_STARTED_MESSAGE } from "@/lib/modules/data-collection-chart/treatment"
 import { ChartPlot } from "./ChartPlot"
 import { EnvironmentalChangesList } from "./EnvironmentalChangesList"
 import { PHASE_COLOR } from "./markers"
@@ -123,7 +124,16 @@ export function DataCollectionChart({
 
         {hasContent && !hasValues && (
           <p className="mt-2 text-xs text-slate-500">
-            No collected data in the selected range. Choose a wider range or an earlier period to see recorded values.
+            {model.treatmentStartKey === null
+              ? TREATMENT_NOT_STARTED_MESSAGE
+              : "No treatment data in the selected range. Choose a wider range or another period to see recorded values."}
+          </p>
+        )}
+        {model.ignoredBeforeTreatment > 0 && (
+          <p className="mt-2 text-xs text-slate-400">
+            {model.ignoredBeforeTreatment} collection{model.ignoredBeforeTreatment !== 1 ? "s" : ""} in this range{" "}
+            {model.ignoredBeforeTreatment !== 1 ? "are" : "is"} dated before treatment start and not shown: data is only
+            collected from the first objective&apos;s Start date on.
           </p>
         )}
         {hasPartial && (

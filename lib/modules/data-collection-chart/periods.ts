@@ -45,7 +45,7 @@ export function resolveChartPeriod(date: Date, interval: ChartInterval, compact 
       const start = startOfWeek(date, { weekStartsOn: 0 })
       return {
         key: format(start, "yyyy-MM-dd"),
-        label: `Wk ${format(start, "MM/dd")}`,
+        label: `Wk ${format(start, "MM/dd/yyyy")}`,
         title: `Week of ${format(start, "MMM dd yyyy")}`,
       }
     }

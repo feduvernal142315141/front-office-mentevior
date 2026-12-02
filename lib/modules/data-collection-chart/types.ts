@@ -72,8 +72,6 @@ export interface ChartSeriesInput {
   live?: Record<string, ChartLiveEntry>
   /** Baseline values edited on screen, by baseline id */
   baselineEdits?: Map<string, number>
-  /** Baselines are drawn even outside the range unless the chart config unpins them */
-  pinBaselines?: boolean
   /** Shorter date labels for narrow layouts */
   compact?: boolean
 }
@@ -146,6 +144,10 @@ export interface ChartModel {
   evaluation: ObjectiveEvaluation | null
   environmentalChanges: ChartEnvironmentalChange[]
   trend: TrendInfo | null
+  /** Saved records of the range dated before treatment starts (or while it hasn't): kept, never drawn */
+  ignoredBeforeTreatment: number
+  /** "YYYY-MM-DD" Start date of the first objective; null while treatment hasn't started */
+  treatmentStartKey: string | null
   /** Collected days that exist but can't be plotted (e.g. Rate without session duration) */
   unplottedDateKeys: string[]
   summary: ChartSummary

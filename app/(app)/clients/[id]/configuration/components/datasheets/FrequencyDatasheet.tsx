@@ -17,7 +17,9 @@ import { useFrequencyDatasheet } from "./useFrequencyDatasheet"
 import { getDateKey, parseLocalDate } from "./frequency-datasheet.types"
 import {
   DatasheetGridFrame, DatasheetHeader, RowLabel, NoteButton, SaveBar, AnimatePresence,
+  TreatmentNotStartedNotice,
 } from "./shared-datasheet-components"
+import { isTreatmentDay, treatmentStartKey } from "@/lib/modules/data-collection-chart/treatment"
 import { DatasheetChart } from "./DatasheetChart"
 import { appointmentsForDates } from "./appointments-for-dates"
 import { editedBaselineValues, liveFromCounts } from "@/lib/modules/data-collection-chart/inputs"
@@ -36,7 +38,10 @@ interface FrequencyDatasheetProps {
 
 export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcConfig, appointmentId, appointmentDate, onItemsReload }: FrequencyDatasheetProps) {
   const { canEdit } = useModulePermissions(PermissionModule.CLIENT_SERVICE_PLAN)
-  const ds = useFrequencyDatasheet(activeItem.baseline)
+  // Data is only collected from the first objective's Start date on (treatment start)
+  const treatmentStart = treatmentStartKey(activeItem.objetive)
+  const canCollect = (dateKey: string) => isTreatmentDay(dateKey, treatmentStart)
+  const ds = useFrequencyDatasheet(activeItem.baseline, treatmentStart)
 
   // --- Compute visible days FIRST (no dependency on fetched data) ---
   const gapDateKeys = useMemo(() => {
@@ -248,6 +253,11 @@ export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcC
       />
 
       {/* ─── Grid ─── */}
+      {displayDays.some((day) => {
+        const key = getDateKey(day)
+        return !ds.isBaselineDate(key) && !canCollect(key) && clientAppointments.appointmentsByDate.has(key)
+      }) && <TreatmentNotStartedNotice />}
+
       <DatasheetGridFrame maxHeightClass="max-h-[min(35vh,300px)]">
           <div className={ds.rangeMode === "month" ? "min-w-350" : "min-w-270"}>
             {/* Column Headers — sticky on vertical scroll */}
@@ -293,7 +303,7 @@ export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcC
                         {format(day, "MMM")}
                       </span>
                     </div>
-                    {!isBaseline && clientAppointments.appointmentsByDate.get(key)?.blocked === false && (
+                    {!isBaseline && canCollect(key) && clientAppointments.appointmentsByDate.get(key)?.blocked === false && (
                       <div className="flex items-center gap-0.5" title="Editable">
                         <CalendarCheck2 className="h-3 w-3 text-emerald-700" />
                       </div>
@@ -313,7 +323,7 @@ export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcC
                 const today = ds.isToday(day)
                 const isBaseline = ds.isBaselineDate(key)
                 const appointment = clientAppointments.appointmentsByDate.get(key)
-                const isEditable = canEdit && (isBaseline || (appointment != null && !(appointment.blocked ?? false)))
+                const isEditable = canEdit && (isBaseline || (appointment != null && !(appointment.blocked ?? false) && canCollect(key)))
                 return (
                   <div key={key} className={cn(
                     "flex items-center justify-center px-2 py-3",
@@ -357,7 +367,7 @@ export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcC
                 const today = ds.isToday(day)
                 const isBaseline = ds.isBaselineDate(key)
                 const appointment = clientAppointments.appointmentsByDate.get(key)
-                const isEditable = canEdit && (isBaseline || (appointment != null && !(appointment.blocked ?? false)))
+                const isEditable = canEdit && (isBaseline || (appointment != null && !(appointment.blocked ?? false) && canCollect(key)))
                 return (
                   <div key={key} className={cn("flex items-center justify-center px-2 py-3", isBaseline && "bg-red-50/60", today && !isBaseline && "bg-[#037ECC]/3")}>
                     <NoteButton value={entry.environmentalNote} onChange={(v) => ds.setNote(key, v)} dateLabel={format(day, "MMM dd")} disabled={!isEditable} />

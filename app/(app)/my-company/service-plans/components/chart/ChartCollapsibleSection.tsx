@@ -27,7 +27,6 @@ import { ChartObjectivesTab } from "./ChartObjectivesTab"
 import {
   DEFAULT_CHART_CONFIG,
   normalizeDatasetVisualConfig,
-  isBaselineDataset,
   isObjectivesDataset,
   isStackedDataset,
   pruneChartDatasetConfigs,
@@ -288,7 +287,6 @@ export function ChartCollapsibleSection({
                   control={control}
                   setValue={setValue}
                   dataset={activeDataset.id}
-                  showUnpin={isBaselineDataset(activeDataset.name)}
                   showStacked={isStackedDataset(activeDataset.name)}
                 />
               )}

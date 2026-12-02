@@ -35,6 +35,7 @@ import type { SessionNoteFormData } from "../hooks/useSessionNoteForm"
 import { CLIENT_PARTICIPANT_ID } from "../hooks/useSessionNoteForm"
 import { SessionItemChartPanel } from "./SessionItemChartPanel"
 import { SessionCategoryCard } from "./SessionCategoryCard"
+import { itemsBeforeTreatment } from "@/lib/modules/appointment-notes/utils/treatment-gate"
 import { OtherTeachingMethodField } from "./OtherTeachingMethodField"
 
 interface SessionNoteFormProps {
@@ -116,6 +117,11 @@ export function SessionNoteForm({
   const saveDisabled = !statusInfo.canSave || !canEditSessionNote
 
   const categoriesWithItems = categories.filter((c) => c.items.length > 0)
+  // Items whose treatment hasn't started on this session's date can't collect data
+  const lockedItemIds = useMemo(
+    () => itemsBeforeTreatment(categories, serviceDetails?.date),
+    [categories, serviceDetails?.date],
+  )
   const categoriesEmpty = categories.filter((c) => c.items.length === 0)
 
   // Track which item is active in the chart per category
@@ -314,6 +320,7 @@ export function SessionNoteForm({
                       onValueChange={updateItemValue}
                       onEnvChangeChange={updateItemEnvironmentalChange}
                       itemErrors={itemErrors}
+                      lockedItemIds={lockedItemIds}
                       disabled={dataCollectionDisabled}
                       activeItemId={activeChartItems[category.id]}
                       onItemFocus={(itemId) => handleItemFocus(category.id, itemId)}

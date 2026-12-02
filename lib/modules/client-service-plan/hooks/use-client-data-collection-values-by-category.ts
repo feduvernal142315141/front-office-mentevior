@@ -16,13 +16,16 @@ interface UseClientDataCollectionValuesByCategoryResult {
 /**
  * Data collections de todos los items de una categoría en un rango de fechas
  * (`GET …/by-category-id/{categoryId}`). Una sola llamada reemplaza el N×GET
- * por item que usaban las gráficas agregadas.
+ * por item que usaban las gráficas agregadas. Con `assessmentId` trae las
+ * collections del PDF de esa evaluación y no usa las fechas.
  */
 export function useClientDataCollectionValuesByCategory(
   categoryId: string | null | undefined,
   startDate: string,
   endDate: string,
+  assessmentId?: string | null,
 ): UseClientDataCollectionValuesByCategoryResult {
+  const hasQuery = !!categoryId && (!!assessmentId || (!!startDate && !!endDate))
   const [recordsByItemId, setRecordsByItemId] = useState<Map<string, ClientDataCollectionRecord[]>>(
     () => new Map(),
   )
@@ -30,7 +33,7 @@ export function useClientDataCollectionValuesByCategory(
   const [error, setError] = useState<string | null>(null)
 
   const fetch = useCallback(async () => {
-    if (!categoryId || !startDate || !endDate) {
+    if (!categoryId || !hasQuery) {
       setRecordsByItemId(new Map())
       setIsLoading(false)
       setError(null)
@@ -41,7 +44,7 @@ export function useClientDataCollectionValuesByCategory(
     setError(null)
 
     try {
-      const groups = await getClientDataCollectionValuesByCategory(categoryId, startDate, endDate)
+      const groups = await getClientDataCollectionValuesByCategory(categoryId, startDate, endDate, assessmentId ?? undefined)
       const next = new Map<string, ClientDataCollectionRecord[]>()
       for (const group of groups) {
         next.set(group.clientServicePlanCategoryItemId, group.dataCollection)
@@ -53,13 +56,13 @@ export function useClientDataCollectionValuesByCategory(
     } finally {
       setIsLoading(false)
     }
-  }, [categoryId, startDate, endDate])
+  }, [categoryId, startDate, endDate, assessmentId, hasQuery])
 
   useEffect(() => {
     let active = true
 
     void (async () => {
-      if (!categoryId || !startDate || !endDate) {
+      if (!categoryId || !hasQuery) {
         if (active) {
           setRecordsByItemId(new Map())
           setIsLoading(false)
@@ -72,7 +75,7 @@ export function useClientDataCollectionValuesByCategory(
       setError(null)
 
       try {
-        const groups = await getClientDataCollectionValuesByCategory(categoryId, startDate, endDate)
+        const groups = await getClientDataCollectionValuesByCategory(categoryId, startDate, endDate, assessmentId ?? undefined)
         if (!active) return
         const next = new Map<string, ClientDataCollectionRecord[]>()
         for (const group of groups) {
@@ -91,7 +94,7 @@ export function useClientDataCollectionValuesByCategory(
     return () => {
       active = false
     }
-  }, [categoryId, startDate, endDate])
+  }, [categoryId, startDate, endDate, assessmentId, hasQuery])
 
   return useMemo(
     () => ({

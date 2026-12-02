@@ -1,9 +1,10 @@
 "use client"
 
-import { BarChart3 } from "lucide-react"
+import { BarChart3, Info } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { AppointmentNoteCategory } from "@/lib/types/appointment-note.types"
 import { groupItemsByType } from "@/lib/modules/appointment-notes/utils/group-items-by-type"
+import { TREATMENT_NOT_STARTED_MESSAGE } from "@/lib/modules/data-collection-chart/treatment"
 
 interface SessionCategoryCardProps {
   category: AppointmentNoteCategory
@@ -11,6 +12,8 @@ interface SessionCategoryCardProps {
   onValueChange: (itemId: string, value: number | null) => void
   onEnvChangeChange: (itemId: string, text: string) => void
   itemErrors?: Set<string>
+  /** Items whose treatment hasn't started on the session date: nothing can be collected */
+  lockedItemIds?: Set<string>
   disabled?: boolean
   activeItemId?: string
   onItemFocus?: (itemId: string) => void
@@ -23,6 +26,7 @@ export function SessionCategoryCard({
   onValueChange,
   onEnvChangeChange,
   itemErrors,
+  lockedItemIds,
   disabled,
   activeItemId,
   onItemFocus,
@@ -61,6 +65,7 @@ export function SessionCategoryCard({
               const currentEnv = edited?.environmentalChange ?? item.environmentalChange ?? ""
               const hasError = itemErrors?.has(item.id)
               const isActive = activeItemId === item.id
+              const isLocked = lockedItemIds?.has(item.id) ?? false
               return (
                 <div
                   key={item.id}
@@ -71,6 +76,12 @@ export function SessionCategoryCard({
                   onClick={() => onItemFocus?.(item.id)}
                 >
                   <span className={cn("text-sm font-medium block", isActive ? "text-[#037ECC]" : "text-slate-700")}>{item.name}</span>
+                  {isLocked && (
+                    <p className="flex items-start gap-1.5 text-[11px] font-medium text-amber-700">
+                      <Info className="mt-px h-3 w-3 shrink-0" />
+                      {TREATMENT_NOT_STARTED_MESSAGE}
+                    </p>
+                  )}
                   <div className="flex items-center gap-3">
                     <div className="flex flex-col gap-1">
                       <div className="flex items-center gap-1.5">
@@ -79,7 +90,7 @@ export function SessionCategoryCard({
                           type="text"
                           inputMode="numeric"
                           data-item-value={item.id}
-                          disabled={disabled}
+                          disabled={disabled || isLocked}
                           value={currentValue ?? ""}
                           onFocus={() => onItemFocus?.(item.id)}
                           onChange={(e) => {
@@ -104,7 +115,7 @@ export function SessionCategoryCard({
                       <input
                         type="text"
                         value={currentEnv}
-                        disabled={disabled}
+                        disabled={disabled || isLocked}
                         onFocus={() => onItemFocus?.(item.id)}
                         onChange={(e) => onEnvChangeChange(item.id, e.target.value)}
                         placeholder="Environmental change..."

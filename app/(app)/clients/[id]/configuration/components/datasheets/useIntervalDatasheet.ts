@@ -13,6 +13,7 @@ import {
   cycleIntervalValue,
 } from "./interval-datasheet.types"
 import { mergeSavedEntries } from "./merge-saved-records"
+import { isTreatmentDay } from "@/lib/modules/data-collection-chart/treatment"
 import { getDateKey, parseLocalDate } from "./datasheet-utils"
 
 export type RangeMode = "week" | "month" | "custom"
@@ -20,6 +21,8 @@ export type RangeMode = "week" | "month" | "custom"
 export function useIntervalDatasheet(
   numberOfIntervals: number,
   baselines?: ClientServicePlanItemBaseline[],
+  /** First objective's Start date: footer stats only count treatment days */
+  treatmentStart: string | null = null,
 ) {
   const [anchorDate, setAnchorDate] = useState(() => new Date())
   const [rangeMode, setRangeMode] = useState<RangeMode>("week")
@@ -383,12 +386,12 @@ export function useIntervalDatasheet(
     for (const day of rangeDays) {
       const key = getDateKey(day)
       const entry = entries[key]
-      if (!entry) continue
+      if (!entry || !isTreatmentDay(key, treatmentStart)) continue
       const pct = calculateIntervalPercentage(entry)
       if (pct !== null) percentages.push(pct)
     }
     return percentages.length > 0 ? Math.round(percentages.reduce((a, b) => a + b, 0) / percentages.length) : 0
-  }, [entries, rangeDays])
+  }, [entries, rangeDays, treatmentStart])
 
   const monthlyAveragePercentage = useMemo(() => {
     const monthStart = startOfMonth(anchorDate)
@@ -398,14 +401,14 @@ export function useIntervalDatasheet(
     while (cursor <= monthEnd) {
       const key = getDateKey(cursor)
       const entry = entries[key]
-      if (entry) {
+      if (entry && isTreatmentDay(key, treatmentStart)) {
         const pct = calculateIntervalPercentage(entry)
         if (pct !== null) percentages.push(pct)
       }
       cursor = addDays(cursor, 1)
     }
     return percentages.length > 0 ? Math.round(percentages.reduce((a, b) => a + b, 0) / percentages.length) : 0
-  }, [entries, anchorDate])
+  }, [entries, anchorDate, treatmentStart])
 
   const staffAvatars = useMemo(() => {
     const set = new Set<string>()

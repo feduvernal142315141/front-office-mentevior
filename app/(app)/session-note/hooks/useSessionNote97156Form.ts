@@ -18,6 +18,7 @@ import { useParticipantCatalog } from "@/lib/modules/appointment-notes/hooks/use
 import { use97156InterventionCatalog } from "@/lib/modules/appointment-notes/hooks/use-97156-intervention-catalog"
 import { useCaregiversByClient } from "@/lib/modules/caregivers/hooks/use-caregivers-by-client"
 import { getAppointmentById } from "@/lib/modules/schedules/services/appointments.service"
+import { itemsBeforeTreatment } from "@/lib/modules/appointment-notes/utils/treatment-gate"
 import { validateNarrativeLength } from "@/lib/utils/narrative-length"
 import { CLIENT_PARTICIPANT_ID } from "./useSessionNoteForm"
 
@@ -236,6 +237,12 @@ export function useSessionNote97156Form({ appointmentId, clientId }: UseSessionN
     }))
   }, [])
 
+  // Data is only collected once treatment has started (first objective's Start date)
+  const lockedItemIds = useMemo(
+    () => itemsBeforeTreatment(note?.categories ?? [], note?.serviceDetails?.date),
+    [note],
+  )
+
   const handleSubmit = useCallback(async () => {
     if (!formData.noteId || !note) return null
 
@@ -271,7 +278,7 @@ export function useSessionNote97156Form({ appointmentId, clientId }: UseSessionN
       for (const item of cat.items) {
         const edited = formData.categoryItems[item.id]
         const value = edited?.value ?? item.value
-        if (value == null) missing.add(item.id)
+        if (value == null && !lockedItemIds.has(item.id)) missing.add(item.id)
       }
     }
 
@@ -321,15 +328,18 @@ export function useSessionNote97156Form({ appointmentId, clientId }: UseSessionN
           })
 
     // Build flat dataCollectionItems from all categories
+    // Items whose treatment hasn't started are only sent when they already hold a value
     const dataCollectionItems = note.categories.flatMap((cat) =>
-      cat.items.map((item) => {
+      cat.items.flatMap((item) => {
         const edited = formData.categoryItems[item.id]
-        return {
+        const value = edited?.value ?? item.value
+        if (value == null && lockedItemIds.has(item.id)) return []
+        return [{
           dataCollectionId: item.dataCollectionId ?? null,
           clientServicePlanCategoryItemId: item.id,
-          value: edited?.value ?? item.value,
+          value,
           environmentalChange: edited?.environmentalChange?.trim() || null,
-        }
+        }]
       })
     )
 
@@ -362,7 +372,7 @@ export function useSessionNote97156Form({ appointmentId, clientId }: UseSessionN
     const id = await mutation.update(payload)
     if (id) void refetch()
     return id
-  }, [formData, note, mutation, refetch, participantCatalog, caregiverSignatureImage, caregiverSignatureChecked, useCheckmarkSignature, providerSignatureImage, clientCaregiverId])
+  }, [formData, note, lockedItemIds, mutation, refetch, participantCatalog, caregiverSignatureImage, caregiverSignatureChecked, useCheckmarkSignature, providerSignatureImage, clientCaregiverId])
 
   const categories: AppointmentNoteCategory[] = useMemo(() => note?.categories ?? [], [note])
   const recipient = note?.recipient ?? null

@@ -1,11 +1,11 @@
 "use client"
 
 import { useState, useMemo, useEffect, useCallback } from "react"
-import { format } from "date-fns"
 import { BarChart3, Loader2, Maximize2, Minimize2, Save, FileText } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { orderItemsByType } from "@/lib/modules/appointment-notes/utils/group-items-by-type"
+import { toSessionDateKey } from "@/lib/modules/appointment-notes/utils/treatment-gate"
 import type { AppointmentNoteCategory, AppointmentNoteCategoryItem } from "@/lib/types/appointment-note.types"
 import type { CategoryItemFormData } from "../hooks/useSessionNoteForm"
 import { ServicePlanValueType } from "@/lib/modules/service-plans/constants/service-plan-data-collection.enums"
@@ -174,14 +174,6 @@ export function SessionItemChartPanel({
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
-
-/** "YYYY-MM-DD" of the session, or null when the date can't be read */
-function toSessionDateKey(appointmentDate: string | null): string | null {
-  if (!appointmentDate) return null
-  if (/^\d{4}-\d{2}-\d{2}/.test(appointmentDate)) return appointmentDate.slice(0, 10)
-  const date = new Date(appointmentDate)
-  return isNaN(date.getTime()) ? null : format(date, "yyyy-MM-dd")
-}
 
 /** Rate needs the client's appointments, and the note only knows the appointment */
 function useAppointmentClientId(appointmentId: string | null, enabled: boolean): string | null {
