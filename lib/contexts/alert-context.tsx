@@ -98,6 +98,7 @@ export function AlertProvider({ children }: { children: ReactNode }) {
         type: "confirm",
         title: options.title,
         description: options.description,
+        descriptionEmphasis: options.descriptionEmphasis,
         confirmText: options.confirmText,
         cancelText: options.cancelText,
         hideCancel: options.hideCancel,

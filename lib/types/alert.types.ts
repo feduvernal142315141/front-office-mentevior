@@ -4,6 +4,7 @@ export interface AlertConfig {
   type: AlertType
   title: string
   description?: string
+  descriptionEmphasis?: string
   confirmText?: string
   cancelText?: string
   hideCancel?: boolean
@@ -43,6 +44,7 @@ export interface AlertActions {
 export interface ConfirmOptions {
   title: string
   description?: string
+  descriptionEmphasis?: string
   confirmText?: string
   cancelText?: string
   hideCancel?: boolean

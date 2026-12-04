@@ -18,6 +18,7 @@ export function buildAssessmentLockNotice(
     description:
       `The Prior Authorization has been approved successfully. To ensure data integrity, you must lock the ${documentName} associated with this PA.` +
       "\n\nImportant warning\nIf the Assessment is not locked, any changes made to the client's profile could automatically update the Assessment and its PDF, modifying previously approved information.",
+    descriptionEmphasis: "Important warning",
     confirmText: "Go to Assessment",
     hideCancel: true,
     onConfirm: () => navigate("/assessment"),

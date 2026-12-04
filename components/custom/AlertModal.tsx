@@ -67,6 +67,9 @@ export function AlertModal({ alert, onClose, onConfirm, onDiscard }: AlertModalP
   const isError = alert.type === "error"
   const isSuccess = alert.type === "success"
   const isConfirmation = alert.type === "confirm"
+  const emphasisIndex = alert.descriptionEmphasis
+    ? (alert.description?.indexOf(alert.descriptionEmphasis) ?? -1)
+    : -1
 
   const initialScale = 0.97
   const animationDuration = isSuccess ? 0.16 : 0.2
@@ -146,12 +149,18 @@ export function AlertModal({ alert, onClose, onConfirm, onDiscard }: AlertModalP
 
                     {alert.description && (
                       <AlertDialogDescription className={bodyClassName}>
-                        {alert.description}
+                        {emphasisIndex >= 0 && alert.descriptionEmphasis ? (
+                          <>
+                            {alert.description.slice(0, emphasisIndex)}
+                            <strong className="font-bold">{alert.descriptionEmphasis}</strong>
+                            {alert.description.slice(emphasisIndex + alert.descriptionEmphasis.length)}
+                          </>
+                        ) : alert.description}
                       </AlertDialogDescription>
                     )}
                   </div>
 
-                  <div className={`flex w-full flex-wrap items-center gap-3 ${isConfirmation ? "justify-end" : "justify-center"}`}>
+                  <div className={`flex w-full flex-wrap items-center gap-3 ${isConfirmation && (!alert.hideCancel || alert.onDiscard) ? "justify-end" : "justify-center"}`}>
                     {isConfirmation ? (
                       <>
                         {!alert.hideCancel && (
