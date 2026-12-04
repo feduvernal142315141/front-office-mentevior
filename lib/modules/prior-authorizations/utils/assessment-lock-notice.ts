@@ -9,7 +9,6 @@ export function buildAssessmentLockNotice(
 ): ConfirmOptions | null {
   if (!result.assessmentPendingLock || !result.assessmentId) return null
 
-  const assessmentId = result.assessmentId
   const documentName = result.assessmentType === "Re-Assessment"
     ? "Re-Assessment"
     : "Assessment"
@@ -17,9 +16,10 @@ export function buildAssessmentLockNotice(
   return {
     title: "Assessment pending lock",
     description:
-      `The Prior Authorization has been approved successfully. To ensure data integrity, you must lock the ${documentName} associated with this PA.`,
-    confirmText: `Go to ${documentName}`,
-    cancelText: "Later",
-    onConfirm: () => navigate(`/assessment/${assessmentId}/edit`),
+      `The Prior Authorization has been approved successfully. To ensure data integrity, you must lock the ${documentName} associated with this PA.` +
+      "\n\nImportant warning\nIf the Assessment is not locked, any changes made to the client's profile could automatically update the Assessment and its PDF, modifying previously approved information.",
+    confirmText: "Go to Assessment",
+    hideCancel: true,
+    onConfirm: () => navigate("/assessment"),
   }
 }

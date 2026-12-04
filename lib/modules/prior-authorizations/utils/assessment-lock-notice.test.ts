@@ -10,7 +10,7 @@ describe("buildAssessmentLockNotice", () => {
     expect(navigate).not.toHaveBeenCalled()
   })
 
-  it("builds the Assessment validation and navigates through its CTA", async () => {
+  it("builds the Assessment validation and navigates to the assessment list", async () => {
     const navigate = vi.fn()
     const notice = buildAssessmentLockNotice({
       progress: 100,
@@ -22,16 +22,16 @@ describe("buildAssessmentLockNotice", () => {
     expect(notice).toMatchObject({
       title: "Assessment pending lock",
       confirmText: "Go to Assessment",
-      cancelText: "Later",
+      hideCancel: true,
     })
     expect(notice?.description).toContain("Prior Authorization has been approved successfully")
     expect(notice?.description).toContain("must lock the Assessment associated with this PA")
 
     await notice?.onConfirm()
-    expect(navigate).toHaveBeenCalledWith("/assessment/assessment-123/edit")
+    expect(navigate).toHaveBeenCalledWith("/assessment")
   })
 
-  it("uses the Re-Assessment wording and target returned by the backend", async () => {
+  it("uses the Re-Assessment wording and navigates to the assessment list", async () => {
     const navigate = vi.fn()
     const notice = buildAssessmentLockNotice({
       progress: null,
@@ -40,10 +40,11 @@ describe("buildAssessmentLockNotice", () => {
       assessmentType: "Re-Assessment",
     }, navigate)
 
-    expect(notice?.confirmText).toBe("Go to Re-Assessment")
+    expect(notice?.confirmText).toBe("Go to Assessment")
+    expect(notice?.hideCancel).toBe(true)
     expect(notice?.description).toContain("must lock the Re-Assessment associated with this PA")
 
     await notice?.onConfirm()
-    expect(navigate).toHaveBeenCalledWith("/assessment/reassessment-456/edit")
+    expect(navigate).toHaveBeenCalledWith("/assessment")
   })
 })

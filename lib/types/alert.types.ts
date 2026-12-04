@@ -6,6 +6,7 @@ export interface AlertConfig {
   description?: string
   confirmText?: string
   cancelText?: string
+  hideCancel?: boolean
   /**
    * Tercera salida, opcional. Cuando viene, el confirm pasa a tener tres
    * botones —Cancel · Discard · <confirmText>— en vez de dos. Sin ella el
@@ -44,6 +45,7 @@ export interface ConfirmOptions {
   description?: string
   confirmText?: string
   cancelText?: string
+  hideCancel?: boolean
   /** Ver `AlertConfig.discardText`: habilita el tercer botón */
   discardText?: string
   onConfirm: () => void | Promise<void>

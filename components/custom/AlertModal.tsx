@@ -94,7 +94,7 @@ export function AlertModal({ alert, onClose, onConfirm, onDiscard }: AlertModalP
       ? "text-base font-semibold leading-tight tracking-tight text-[hsl(var(--foreground)/0.92)]"
       : "text-base font-semibold leading-tight tracking-tight text-[hsl(var(--foreground))]"
 
-  const bodyClassName = "mt-1.5 text-sm leading-relaxed text-[hsl(var(--muted-foreground))] break-words"
+  const bodyClassName = "mt-1.5 text-sm leading-relaxed text-[hsl(var(--muted-foreground))] break-words whitespace-pre-line"
 
   const primaryButtonClassName = isError
     ? "min-w-[140px] shadow-[0_10px_26px_-14px_hsl(var(--primary)/0.55)]"
@@ -154,11 +154,13 @@ export function AlertModal({ alert, onClose, onConfirm, onDiscard }: AlertModalP
                   <div className={`flex w-full flex-wrap items-center gap-3 ${isConfirmation ? "justify-end" : "justify-center"}`}>
                     {isConfirmation ? (
                       <>
-                        <AlertDialogCancel asChild>
-                          <Button variant="secondary" className="min-w-[110px]">
-                            {alert.cancelText ?? "Cancel"}
-                          </Button>
-                        </AlertDialogCancel>
+                        {!alert.hideCancel && (
+                          <AlertDialogCancel asChild>
+                            <Button variant="secondary" className="min-w-[110px]">
+                              {alert.cancelText ?? "Cancel"}
+                            </Button>
+                          </AlertDialogCancel>
+                        )}
                         {alert.onDiscard && (
                           <Button
                             variant="secondary"

@@ -33,4 +33,8 @@ describe("deriveAssessmentStatusInfo", () => {
     })
     expect(status.bannerDescription).toContain("cannot be modified or deleted")
   })
+
+  it("disallows locking when the backend marks the assessment as non-editable", () => {
+    expect(deriveAssessmentStatusInfo("active", true, true).canLock).toBe(false)
+  })
 })

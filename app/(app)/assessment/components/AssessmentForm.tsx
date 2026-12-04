@@ -1,5 +1,7 @@
 "use client"
 
+import { ASSESSMENT_LOCK_CONFIRMATION, ASSESSMENT_LOCK_SIGNATURE_ERROR, hasAssessmentLockSignatures } from "@/lib/modules/assessments/utils/assessment-lock"
+
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -304,19 +306,13 @@ export function AssessmentForm({
   const handleStatusChange = useCallback(
     async () => {
       if (!assessmentId || isChangingStatus) return
-      const hasCaregiverSignature = Boolean(formData.caregiverSignatureImage)
-        || formData.caregiverSignatureChecked
-      if (!formData.providerSignatureImage || !formData.clientCaregiverId || !hasCaregiverSignature) {
+      if (!hasAssessmentLockSignatures(formData)) {
         setShowSignatureErrors(true)
-        toast.error("Provider and parent/guardian signatures are required before locking")
+        toast.error(ASSESSMENT_LOCK_SIGNATURE_ERROR)
         return
       }
       alert.confirm({
-        title: "Lock Assessment",
-        description:
-          "This action is permanent. The assessment will be locked and cannot be edited, deleted, or unlocked.",
-        confirmText: "Lock",
-        cancelText: "Cancel",
+        ...ASSESSMENT_LOCK_CONFIRMATION,
         onConfirm: async () => {
           setIsChangingStatus(true)
           try {

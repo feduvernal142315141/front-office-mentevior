@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
+import { findAssessmentValidationTarget } from "./assessment-validation-target"
 import { hasServicePlanChanges, SERVICE_PLAN_CHANGE_WARNING } from "./assessment-service-plan-changes"
 import {
   ASSESSMENT_PDF_FLAG_KEYS,
@@ -408,7 +409,7 @@ function isInvalidNonNegative(value: string): boolean {
   return !Number.isFinite(parsed) || parsed < 0
 }
 
-function mergeAssessmentCategories(
+export function mergeAssessmentCategories(
   configured: ClientCategoryWithItems[],
   snapshot: ClientCategoryWithItems[],
 ): ClientCategoryWithItems[] {
@@ -432,7 +433,7 @@ function mergeAssessmentCategories(
   ]
 }
 
-function formDataFromAssessment(assessment: AssessmentDetail): AssessmentFormData {
+export function formDataFromAssessment(assessment: AssessmentDetail): AssessmentFormData {
   const categoryItems: Record<string, CategoryItemFormValue> = {}
   for (const entry of assessment.categoriesItems ?? []) {
     if (!entry.clientServicePlanCategoryItemId) continue
@@ -543,25 +544,136 @@ interface UseAssessmentFormProps {
   assessmentType?: AssessmentType
 }
 
-const VALIDATION_TOKEN_STOP_WORDS = new Set([
-  "a", "an", "and", "are", "assessment", "at", "be", "cannot", "error", "failed",
-  "field", "for", "id", "ids", "in", "is", "of", "or", "required", "save", "saving",
-  "select", "shown", "the", "to", "validation", "when", "while", "catalog",
-])
+export function validateAssessmentForm(
+  formData: AssessmentFormData,
+  hasCategoryItems: boolean,
+  hypothesizedFunctionByItemId: Record<string, HypothesizedFunction[]>,
+): Record<string, string> {
+  const newErrors: Record<string, string> = {}
+  const flags = formData.pdfFlags
+  const required = "This field is required"
 
-function validationTokens(value: string): string[] {
-  return Array.from(new Set(
-    value
-      .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .map((token) => {
-        if (token.endsWith("ies") && token.length > 4) return `${token.slice(0, -3)}y`
-        if (token.endsWith("s") && token.length > 3) return token.slice(0, -1)
-        return token
-      })
-      .filter((token) => token.length > 1 && !VALIDATION_TOKEN_STOP_WORDS.has(token)),
-  ))
+  if (!formData.clientId) newErrors.clientId = "Select a client"
+
+  if (formData.timeInit && formData.timeEnd && formData.timeEnd <= formData.timeInit) {
+    newErrors.timeEnd = "End time must be after start time"
+  }
+
+  // School fields are optional — only validate time order if both provided
+
+  if (sectionBlocksSave(flags, "showHousingFamily")) {
+    if (!formData.housingType) newErrors.housingType = "Select a housing type"
+    if (formData.housingMemberRelationshipCatalogIds.length === 0) {
+      newErrors.housingMemberRelationshipCatalogIds = "Select at least one household member relationship"
+    }
+    if (!formData.housingInformation.trim()) newErrors.housingInformation = required
+  }
+
+  if (sectionBlocksSave(flags, "showMedicalHistory")) {
+    if (!formData.medicalHistoryReasonForReferral.trim()) newErrors.medicalHistoryReasonForReferral = required
+    if (!formData.medicalHistoryTypeOfBirth) newErrors.medicalHistoryTypeOfBirth = "Select the type of birth"
+  }
+
+  if (sectionBlocksSave(flags, "showOtherServices")) {
+    if (!formData.previousAbaTherapy.trim()) newErrors.previousAbaTherapy = required
+    if (/^(Yes|true)$/i.test(formData.previousAbaTherapy) && !formData.previousAgencyName.trim()) newErrors.previousAgencyName = required
+  }
+
+  if (
+    sectionBlocksSave(flags, "showCurrentMedications") &&
+    !formData.currentMedicationsDenied &&
+    !formData.currentMedications.some((m) => !isMedicationEmpty(m))
+  ) {
+    newErrors.currentMedications =
+      "Add at least one medication, or check that the caregiver denied any"
+  }
+
+  if (sectionBlocksSave(flags, "showAssessmentConducted") && formData.assessmentConductedCatalogIds.length === 0) {
+    newErrors.assessmentConductedCatalogIds = "Select at least one assessment"
+  }
+
+  if (
+    sectionBlocksSave(flags, "showAssessmentCategories") &&
+    hasCategoryItems &&
+    !Object.values(formData.categoryItems).some((v) => isCategoryItemTouched(v))
+  ) {
+    newErrors.categoriesItems = "Evaluate at least one item"
+  }
+
+  if (sectionBlocksSave(flags, "showAssessmentCategories")) {
+    for (const [itemId, value] of Object.entries(formData.categoryItems)) {
+      if (!isCategoryItemTouched(value)) continue
+      const hypothesizedFunction = value.hypothesizedFunction.length > 0
+        ? value.hypothesizedFunction
+        : (hypothesizedFunctionByItemId[itemId] ?? [])
+      if (hypothesizedFunction.length === 0) {
+        newErrors[`hypothesized-function-${itemId}`] = "Select at least one hypothesized function"
+      }
+      if (value.placesOfServiceIds.length === 0) {
+        newErrors[`places-of-service-${itemId}`] = "Select at least one place of service"
+      }
+    }
+  }
+
+  if (sectionBlocksSave(flags, "showRecommendedServices") && !formData.billingCodes.some((row) => !isBillingCodeEmpty(row))) {
+    newErrors.billingCodesSection = "Add at least one billing code"
+  }
+
+  if (sectionBlocksSave(flags, "showProposedSchedule") && !formData.proposedSchedule.some((row) => !isScheduleEmpty(row))) {
+    newErrors.proposedScheduleSection = "Add at least one schedule"
+  }
+
+  if (sectionBlocksSave(flags, "showAbcDataRecording") && !formData.abcData.some((row) => !isAbcEmpty(row))) {
+    newErrors.abcData = "Add at least one ABC row"
+  }
+
+  if (sectionBlocksSave(flags, "showProvidersOnFile") && !formData.providerFiles.some((row) => !isProviderFileEmpty(row))) {
+    newErrors.providerFiles = "Add at least one provider"
+  }
+
+  // Narrativas: parten con el texto estándar precargado, así que encendidas
+  // no pueden quedar vacías (create y edit por igual)
+  for (const { key, flagKey, label } of ASSESSMENT_PDF_GENERAL_NARRATIVES) {
+    if (sectionBlocksSave(flags, flagKey) && !formData.pdfTexts[key].trim()) {
+      newErrors[key] = `${label} cannot be empty while included in the PDF`
+    }
+  }
+  for (const group of ASSESSMENT_PDF_STRATEGY_GROUPS) {
+    if (sectionBlocksSave(flags, group.flagKey) && group.fields.every(({ key }) => !formData.pdfTexts[key].trim())) {
+      newErrors[group.flagKey] = "Fill at least one strategy"
+    }
+  }
+
+  if (sectionBlocksSave(flags, "showMedicalNecessityStatement") && !formData.pdfTexts.medicalNecessity.trim()) {
+    newErrors.medicalNecessity = required
+  }
+
+  formData.abcData.forEach((row, index) => {
+    if (!isAbcEmpty(row) && !row.date) {
+      newErrors[`abc-date-${index}`] = "Select a date"
+    }
+  })
+
+  formData.billingCodes.forEach((row, index) => {
+    if (isBillingCodeEmpty(row)) return
+    if (sectionBlocksSave(flags, "showRecommendedServices") && row.placesOfServiceIds.length === 0) {
+      newErrors[`billing-code-pos-${index}`] = "Select at least one place of service"
+    }
+    if (!row.billingCodeId) {
+      newErrors[`billing-code-${index}`] = "Select a billing code"
+    } else if (isInvalidNonNegative(row.unitsPeriod) || isInvalidNonNegative(row.unitsWeek)) {
+      newErrors[`billing-code-${index}`] = "Units must be zero or a positive number"
+    }
+  })
+
+  formData.proposedSchedule.forEach((row, index) => {
+    if (isScheduleEmpty(row)) return
+    if (!row.credentialId) {
+      newErrors[`schedule-${index}`] = "Select a credential"
+    }
+  })
+
+  return newErrors
 }
 
 export function useAssessmentForm({ assessmentId, assessmentType = "INITIAL_ASSESSMENT" }: UseAssessmentFormProps) {
@@ -827,6 +939,7 @@ export function useAssessmentForm({ assessmentId, assessmentType = "INITIAL_ASSE
         billingCodes: prev.billingCodes.map((row, i) => (i === index ? { ...row, [field]: value } : row)),
       }))
       clearRowError(`billing-code-${index}`)
+      if (field === "placesOfServiceIds") clearRowError(`billing-code-pos-${index}`)
     },
     [clearRowError],
   )
@@ -944,130 +1057,10 @@ export function useAssessmentForm({ assessmentId, assessmentType = "INITIAL_ASSE
    * vacía — sus campos son requeridos y sus colecciones exigen al menos una
    * fila. Las secciones obligatorias se validan siempre.
    */
-  const validate = useCallback((): Record<string, string> => {
-    const newErrors: Record<string, string> = {}
-    const flags = formData.pdfFlags
-    const required = "This field is required"
-
-    if (!formData.clientId) newErrors.clientId = "Select a client"
-
-    if (formData.timeInit && formData.timeEnd && formData.timeEnd <= formData.timeInit) {
-      newErrors.timeEnd = "End time must be after start time"
-    }
-
-    // School fields are optional — only validate time order if both provided
-
-    if (sectionBlocksSave(flags, "showHousingFamily")) {
-      if (!formData.housingType) newErrors.housingType = "Select a housing type"
-      if (formData.housingMemberRelationshipCatalogIds.length === 0) {
-        newErrors.housingMemberRelationshipCatalogIds = "Select at least one household member relationship"
-      }
-      if (!formData.housingInformation.trim()) newErrors.housingInformation = required
-    }
-
-    if (sectionBlocksSave(flags, "showMedicalHistory")) {
-      if (!formData.medicalHistoryReasonForReferral.trim()) newErrors.medicalHistoryReasonForReferral = required
-      if (!formData.medicalHistoryTypeOfBirth) newErrors.medicalHistoryTypeOfBirth = "Select the type of birth"
-    }
-
-    if (sectionBlocksSave(flags, "showOtherServices")) {
-      if (!formData.previousAbaTherapy.trim()) newErrors.previousAbaTherapy = required
-      if (/^(Yes|true)$/i.test(formData.previousAbaTherapy) && !formData.previousAgencyName.trim()) newErrors.previousAgencyName = required
-    }
-
-    if (
-      sectionBlocksSave(flags, "showCurrentMedications") &&
-      !formData.currentMedicationsDenied &&
-      !formData.currentMedications.some((m) => !isMedicationEmpty(m))
-    ) {
-      newErrors.currentMedications =
-        "Add at least one medication, or check that the caregiver denied any"
-    }
-
-    if (sectionBlocksSave(flags, "showAssessmentConducted") && formData.assessmentConductedCatalogIds.length === 0) {
-      newErrors.assessmentConductedCatalogIds = "Select at least one assessment"
-    }
-
-    if (
-      sectionBlocksSave(flags, "showAssessmentCategories") &&
-      hasCategoryItems &&
-      !Object.values(formData.categoryItems).some((v) => isCategoryItemTouched(v))
-    ) {
-      newErrors.categoriesItems = "Evaluate at least one item"
-    }
-
-    if (sectionBlocksSave(flags, "showAssessmentCategories")) {
-      for (const [itemId, value] of Object.entries(formData.categoryItems)) {
-        if (!isCategoryItemTouched(value)) continue
-        const hypothesizedFunction = value.hypothesizedFunction.length > 0
-          ? value.hypothesizedFunction
-          : (hypothesizedFunctionByItemId[itemId] ?? [])
-        if (hypothesizedFunction.length === 0) {
-          newErrors[`hypothesized-function-${itemId}`] = "Select at least one hypothesized function"
-        }
-        if (value.placesOfServiceIds.length === 0) {
-          newErrors[`places-of-service-${itemId}`] = "Select at least one place of service"
-        }
-      }
-    }
-
-    if (sectionBlocksSave(flags, "showRecommendedServices") && !formData.billingCodes.some((row) => !isBillingCodeEmpty(row))) {
-      newErrors.billingCodesSection = "Add at least one billing code"
-    }
-
-    if (sectionBlocksSave(flags, "showProposedSchedule") && !formData.proposedSchedule.some((row) => !isScheduleEmpty(row))) {
-      newErrors.proposedScheduleSection = "Add at least one schedule"
-    }
-
-    if (sectionBlocksSave(flags, "showAbcDataRecording") && !formData.abcData.some((row) => !isAbcEmpty(row))) {
-      newErrors.abcData = "Add at least one ABC row"
-    }
-
-    if (sectionBlocksSave(flags, "showProvidersOnFile") && !formData.providerFiles.some((row) => !isProviderFileEmpty(row))) {
-      newErrors.providerFiles = "Add at least one provider"
-    }
-
-    // Narrativas: parten con el texto estándar precargado, así que encendidas
-    // no pueden quedar vacías (create y edit por igual)
-    for (const { key, flagKey, label } of ASSESSMENT_PDF_GENERAL_NARRATIVES) {
-      if (sectionBlocksSave(flags, flagKey) && !formData.pdfTexts[key].trim()) {
-        newErrors[key] = `${label} cannot be empty while included in the PDF`
-      }
-    }
-    for (const group of ASSESSMENT_PDF_STRATEGY_GROUPS) {
-      if (sectionBlocksSave(flags, group.flagKey) && group.fields.every(({ key }) => !formData.pdfTexts[key].trim())) {
-        newErrors[group.flagKey] = "Fill at least one strategy"
-      }
-    }
-
-    if (sectionBlocksSave(flags, "showMedicalNecessityStatement") && !formData.pdfTexts.medicalNecessity.trim()) {
-      newErrors.medicalNecessity = required
-    }
-
-    formData.abcData.forEach((row, index) => {
-      if (!isAbcEmpty(row) && !row.date) {
-        newErrors[`abc-date-${index}`] = "Select a date"
-      }
-    })
-
-    formData.billingCodes.forEach((row, index) => {
-      if (isBillingCodeEmpty(row)) return
-      if (!row.billingCodeId) {
-        newErrors[`billing-code-${index}`] = "Select a billing code"
-      } else if (isInvalidNonNegative(row.unitsPeriod) || isInvalidNonNegative(row.unitsWeek)) {
-        newErrors[`billing-code-${index}`] = "Units must be zero or a positive number"
-      }
-    })
-
-    formData.proposedSchedule.forEach((row, index) => {
-      if (isScheduleEmpty(row)) return
-      if (!row.credentialId) {
-        newErrors[`schedule-${index}`] = "Select a credential"
-      }
-    })
-
-    return newErrors
-  }, [formData, hasCategoryItems, hypothesizedFunctionByItemId])
+  const validate = useCallback(
+    () => validateAssessmentForm(formData, hasCategoryItems, hypothesizedFunctionByItemId),
+    [formData, hasCategoryItems, hypothesizedFunctionByItemId],
+  )
 
   // Después del primer intento, retirar el rojo sólo cuando el dato sea válido.
   useEffect(() => {
@@ -1264,26 +1257,13 @@ export function useAssessmentForm({ assessmentId, assessmentType = "INITIAL_ASSE
 
   const focusBackendError = useCallback((message: string) => {
     const fields = Array.from(formRef.current?.querySelectorAll<HTMLElement>("[data-field]") ?? [])
-    const messageTokens = validationTokens(message)
-    const reportsRequiredField = /\brequired\b/i.test(message)
-    let bestMatch: { field: string; score: number } | null = null
-
-    for (const element of fields) {
-      const field = element.dataset.field
-      if (!field) continue
-      if (reportsRequiredField && element.dataset.validationFilled === "true") continue
-      const fieldTokens = validationTokens(`${field} ${element.dataset.validationLabel ?? ""}`)
-      const score = fieldTokens.reduce(
-        (total, token) => total + (messageTokens.includes(token) ? 1 : 0),
-        0,
-      )
-      if (score > 0 && (!bestMatch || score > bestMatch.score)) {
-        bestMatch = { field, score }
-      }
-    }
-
-    if (!bestMatch) return
-    const serverError = { [bestMatch.field]: message }
+    const target = findAssessmentValidationTarget(message, fields.map(element => ({
+      field: element.dataset.field ?? "",
+      label: element.dataset.validationLabel,
+      filled: element.dataset.validationFilled === "true",
+    })))
+    if (!target) return
+    const serverError = { [target]: message }
     setErrors((current) => ({ ...current, ...serverError }))
     scrollToFirstError(serverError)
   }, [scrollToFirstError])

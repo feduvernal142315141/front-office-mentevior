@@ -1,23 +1,28 @@
 "use client"
 
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { format } from "date-fns"
-import { Edit2, FileDown, Trash2 } from "lucide-react"
+import { Edit2, FileDown, Lock, Loader2, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import type { CustomTableColumn } from "@/components/custom/CustomTable"
 import { usePermission } from "@/lib/hooks/use-permission"
 import { PermissionModule } from "@/lib/utils/permissions-new"
 import type { AssessmentListItem } from "@/lib/types/assessment.types"
 import { useAssessments } from "@/lib/modules/assessments/hooks/use-assessments"
-import { deleteAssessment } from "@/lib/modules/assessments/services/assessments.service"
+import { deleteAssessment, getAssessmentById, lockAssessment } from "@/lib/modules/assessments/services/assessments.service"
 import { useClientsByLoggedUser } from "@/lib/modules/clients/hooks/use-clients-by-logged-user"
 import { buildFilters, type FilterRule } from "@/lib/utils/query-filters"
 import { FilterOperator } from "@/lib/models/filterOperator"
 import { cn } from "@/lib/utils"
-import { ASSESSMENT_STATUS_BADGE } from "./useAssessmentStatus"
+import { ASSESSMENT_STATUS_BADGE, deriveAssessmentStatusInfo } from "./useAssessmentStatus"
 import { AuditActionButton } from "@/components/custom/AuditActionButton"
 import { useAuditModalState } from "@/lib/modules/audit/hooks/use-audit-modal-state"
+
+import { useAlert } from "@/lib/contexts/alert-context"
+import { ASSESSMENT_LOCK_CONFIRMATION, ASSESSMENT_LOCK_SIGNATURE_ERROR, hasAssessmentLockSignatures } from "@/lib/modules/assessments/utils/assessment-lock"
+import { formDataFromAssessment, mergeAssessmentCategories, validateAssessmentForm } from "./useAssessmentForm"
+import { getAssessmentDataByClient } from "@/lib/modules/assessments/services/client-category-items.service"
 
 function assessmentLabel(item: AssessmentListItem) {
   return item.assessmentType === "RE_ASSESSMENT" ? "Reassessment" : "Assessment"
@@ -25,10 +30,14 @@ function assessmentLabel(item: AssessmentListItem) {
 
 export function useAssessmentsTable() {
   const router = useRouter()
+  const alert = useAlert()
+  const lockInProgress = useRef(false)
+  const [lockingId, setLockingId] = useState<string | null>(null)
   const permission = usePermission()
   const auditModal = useAuditModalState<AssessmentListItem>()
   const openAuditModal = auditModal.openFor
 
+  const canBlock = permission.block(PermissionModule.ASSESSMENT)
   const canCreate = permission.create(PermissionModule.ASSESSMENT)
   const canEdit = permission.edit(PermissionModule.ASSESSMENT)
   const canDelete = permission.remove(PermissionModule.ASSESSMENT)
@@ -136,6 +145,61 @@ export function useAssessmentsTable() {
       setIsDeleting(false)
     }
   }
+
+  const handleLock = useCallback(async (item: AssessmentListItem) => {
+    if (!canBlock || item.status === "lock" || lockInProgress.current) return
+    lockInProgress.current = true
+    setLockingId(item.id)
+    const finish = () => {
+      lockInProgress.current = false
+      setLockingId(null)
+    }
+    const validateForLock = async () => {
+      const detail = await getAssessmentById(item.id)
+      if (!detail) throw new Error("Assessment not found")
+      if (!deriveAssessmentStatusInfo(detail.status, canBlock, detail.notCanEdit).canLock) {
+        throw new Error("This assessment cannot be locked")
+      }
+      if (!hasAssessmentLockSignatures(detail)) throw new Error(ASSESSMENT_LOCK_SIGNATURE_ERROR)
+      const draft = await getAssessmentDataByClient(detail.clientId, detail.assessmentType)
+      const categories = mergeAssessmentCategories(draft.categories, detail.categories)
+      const functions = Object.fromEntries(categories.flatMap(category =>
+        category.items.map(entry => [entry.id, entry.hypothesizedFunctions]),
+      ))
+      const errors = validateAssessmentForm(
+        formDataFromAssessment(detail),
+        categories.some(category => category.items.length > 0),
+        functions,
+      )
+      if (Object.keys(errors).length) {
+        throw new Error(`Complete the required information in the assessment form before locking. ${Object.values(errors)[0]}`)
+      }
+    }
+    try {
+      await validateForLock()
+      alert.confirm({
+        ...ASSESSMENT_LOCK_CONFIRMATION,
+        onCancel: finish,
+        onConfirm: async () => {
+          try {
+            // Recheck the saved record in case it changed while confirmation was open.
+            await validateForLock()
+            const result = await lockAssessment(item.id)
+            if (!result) throw new Error("Failed to lock assessment")
+            toast.success("Assessment locked")
+            await refetch()
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Failed to lock assessment")
+          } finally {
+            finish()
+          }
+        },
+      })
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to lock assessment")
+      finish()
+    }
+  }, [canBlock, alert, refetch])
 
   const columns: CustomTableColumn<AssessmentListItem>[] = useMemo(() => [
     {
@@ -254,6 +318,21 @@ export function useAssessmentsTable() {
               <Edit2 className="w-4 h-4 text-blue-600 group-hover/edit:text-blue-700 transition-colors duration-200" />
             </button>
           )}
+          {canBlock && item.status !== "lock" && (
+            <button
+              type="button"
+              disabled={lockingId !== null}
+              onClick={(event) => {
+                event.stopPropagation()
+                void handleLock(item)
+              }}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-200/60 bg-amber-50 text-amber-700 shadow-sm transition-colors hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              title="Lock Assessment"
+              aria-label="Lock Assessment"
+            >
+              {lockingId === item.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
+            </button>
+          )}
           {canDelete && item.status !== "lock" && (
             <button
               type="button"
@@ -288,7 +367,7 @@ export function useAssessmentsTable() {
         </div>
       ),
     },
-  ], [canEdit, canDelete, router, openAuditModal])
+  ], [canEdit, canDelete, canBlock, lockingId, handleLock, router, openAuditModal])
 
   return {
     data: assessments,

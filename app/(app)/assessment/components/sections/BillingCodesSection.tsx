@@ -51,6 +51,7 @@ export function BillingCodesSection({
 
       {rows.map((row, index) => {
         const rowError = errors[`billing-code-${index}`]
+        const posError = errors[`billing-code-pos-${index}`]
         return (
           <div
             key={index}
@@ -94,9 +95,17 @@ export function BillingCodesSection({
                 <Trash2 className="h-4 w-4" />
               </button>
             </div>
-            <div className="mt-4">
+            <div
+              className="mt-4"
+              data-field={`billing-code-pos-${index}`}
+              data-validation-label="Places of service POS Recommended Services billing code"
+              data-validation-filled={row.placesOfServiceIds.length > 0 ? "true" : "false"}
+            >
               <MultiSelect
+                id={`assessment-billing-code-pos-${index}`}
                 label="POS"
+                required
+                hasError={!!posError}
                 value={row.placesOfServiceIds}
                 onChange={(v) => onUpdate(index, "placesOfServiceIds", v)}
                 options={posOptions}
@@ -106,6 +115,7 @@ export function BillingCodesSection({
                 placeholder="Select POS"
                 maxVisibleTags={3}
               />
+              {posError && <p className="mt-1.5 text-xs font-medium text-red-500">{posError}</p>}
             </div>
             {rowError && <p className="mt-2 text-xs font-medium text-red-500">{rowError}</p>}
           </div>
