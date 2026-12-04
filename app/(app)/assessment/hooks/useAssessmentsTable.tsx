@@ -146,7 +146,7 @@ export function useAssessmentsTable() {
     }
   }
 
-  const handleLock = useCallback(async (item: AssessmentListItem) => {
+  const handleLock = useCallback((item: AssessmentListItem) => {
     if (!canBlock || item.status === "lock" || lockInProgress.current) return
     lockInProgress.current = true
     setLockingId(item.id)
@@ -176,13 +176,12 @@ export function useAssessmentsTable() {
       }
     }
     try {
-      await validateForLock()
       alert.confirm({
         ...ASSESSMENT_LOCK_CONFIRMATION,
         onCancel: finish,
         onConfirm: async () => {
           try {
-            // Recheck the saved record in case it changed while confirmation was open.
+            // Fetch and validate only after the user confirms the permanent lock.
             await validateForLock()
             const result = await lockAssessment(item.id)
             if (!result) throw new Error("Failed to lock assessment")
