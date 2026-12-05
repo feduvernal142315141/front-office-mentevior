@@ -9,6 +9,7 @@ import { parseLocalDate } from "@/lib/date"
 import { useIsMobile } from "@/hooks/use-mobile"
 
 import { Button } from "@/components/custom/Button"
+import { DeleteConfirmModal } from "@/components/custom/DeleteConfirmModal"
 import { Badge } from "@/components/ui/badge"
 import {
   OPERATOR_SMART_CRITERIA_OPTIONS,
@@ -30,7 +31,11 @@ import {
   buildGeneratedObjectiveName,
   buildMasteryObjectiveName,
   extractBaselineFromName,
+  resolveCriteriaUnitKind,
 } from "./generate-objective-name"
+import { baselinePercent, isTimeSamplingType } from "@/lib/modules/data-collection-chart/time-sampling"
+import { parseDailyAveragePercent } from "@/lib/utils/daily-average-percent"
+import { objectiveClosedByHint } from "@/lib/modules/data-collection-chart/objectives"
 import {
   resolveDirectionFromOperator,
   resolveObjectiveDirection,
@@ -54,6 +59,9 @@ interface ObjectivesTabContentProps {
   categoryName?: string
   /** ServicePlanUnitOfTime del item (SECONDS/MINUTES/…), para tipos de duración */
   unitOfTime?: string
+  /** Time sampling: longitud del intervalo y cantidad de intervalos del item */
+  intervalLength?: number
+  numberOfIntervals?: number
   /** Baselines del item; el más reciente pre-carga el período del generador */
   baselines?: BaselineRow[]
   hideButtons?: boolean
@@ -140,6 +148,8 @@ export function ObjectivesTabContent({
   categoryCatalogId,
   categoryName,
   unitOfTime,
+  intervalLength,
+  numberOfIntervals,
   baselines,
   hideButtons = false,
   externalTitle = false,
@@ -163,8 +173,24 @@ export function ObjectivesTabContent({
     )
     if (rows.length === 0) return undefined
     const last = [...rows].sort((a, b) => (a.date || "").localeCompare(b.date || ""))[rows.length - 1]
-    return { value: last.value, date: last.date, periodCatalogId: last.periodCatalogId }
-  }, [baselines])
+    // Time sampling: `value` counts the "+" of the day, the baseline reads as a percentage
+    const percent = isTimeSamplingType(dataCollectionTypeName)
+      ? baselinePercent({
+          dailyAveragePercent: parseDailyAveragePercent(last.dailyAveragePercent),
+          positives: Number(last.value),
+          intervals: Number(last.suggestedNumberOfRecordings) || numberOfIntervals,
+        })
+      : null
+    return {
+      value: last.value,
+      label: percent !== null ? `${Math.round(percent * 100) / 100}%` : undefined,
+      date: last.date,
+      periodCatalogId: last.periodCatalogId,
+    }
+  }, [baselines, dataCollectionTypeName, numberOfIntervals])
+  // Percentage types: a criterion above 100 can never be met
+  const maxCriteriaValue =
+    resolveCriteriaUnitKind(dataCollectionTypeName ?? "") === "percent" ? 100 : undefined
   const { canCreate, canEdit, canDelete } = useModulePermissions(PermissionModule.CLIENT_SERVICE_PLAN)
   const actionsDisabled = disableActions || !canEdit
 
@@ -214,8 +240,9 @@ export function ObjectivesTabContent({
         // Objetivo suelto, sin serie: el sentido lo da su operador y después la categoría
         direction: resolveDirectionFromOperator(obj.operatorSmartCriteria, direction),
         unitOfTime,
+        intervalLength,
       }),
-    [clientFirstName, targetName, periodMap, dataCollectionTypeName, direction, unitOfTime],
+    [clientFirstName, targetName, periodMap, dataCollectionTypeName, direction, unitOfTime, intervalLength],
   )
 
   // Live name for the edit modal: values typed in the form rewrite the name as you type.
@@ -239,11 +266,12 @@ export function ObjectivesTabContent({
           // El baseline vive en el nombre generado; se rescata para no perderlo al editar
           baselineValue: extractBaselineFromName(obj.name),
           unitOfTime,
+          intervalLength,
         })
       }
       return buildMasteryCriteriaName(obj)
     },
-    [buildMasteryCriteriaName, clientFirstName, targetName, periodMap, dataCollectionTypeName, direction, unitOfTime],
+    [buildMasteryCriteriaName, clientFirstName, targetName, periodMap, dataCollectionTypeName, direction, unitOfTime, intervalLength],
   )
 
   const handleSave = useCallback(
@@ -338,6 +366,38 @@ export function ObjectivesTabContent({
   }, [showStartDate, showEstEndDate, showEndDate, isMobile])
 
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [deleteAllOpen, setDeleteAllOpen] = useState(false)
+  const [deletingAll, setDeletingAll] = useState(false)
+
+  // Removes every objective of the item/category at once. Saved ones are deleted one by one with the
+  // same endpoint as the trash icon; any that fail stay in the list so nothing is lost silently.
+  const handleDeleteAll = useCallback(async () => {
+    setDeletingAll(true)
+    const failed = new Set<string>()
+    const remove = mode === "item" ? deleteClientItemObjective : deleteClientCategoryObjective
+    const results = await Promise.allSettled(
+      objectives.map(async (obj) => {
+        if (!obj.recordId) return
+        try {
+          await remove(obj.recordId)
+        } catch (error) {
+          failed.add(obj.localId)
+          throw error
+        }
+      }),
+    )
+    const remaining = objectives.filter((o) => failed.has(o.localId))
+    onChange(remaining)
+    if (remaining.length === 0) onObjetiveTypeChange?.(null)
+    setDeletingAll(false)
+    setDeleteAllOpen(false)
+    const failures = results.filter((r) => r.status === "rejected").length
+    if (failures > 0) {
+      toast.error(`${failures} ${failures === 1 ? "objective" : "objectives"} could not be deleted`)
+    } else {
+      toast.success("All objectives removed")
+    }
+  }, [objectives, onChange, mode, onObjetiveTypeChange])
 
   const handleInlineDelete = useCallback(
     async (e: React.MouseEvent, obj: ObjectiveRow) => {
@@ -387,6 +447,12 @@ export function ObjectivesTabContent({
                 <Button type="button" variant="secondary" onClick={() => setBulkEditOpen(true)} className="gap-1.5 text-sm h-8 px-3 whitespace-nowrap" disabled={actionsDisabled}>
                   <Pencil className="h-3.5 w-3.5" />
                   Edit All
+                </Button>
+              )}
+              {objectives.length > 0 && canDelete && (
+                <Button type="button" variant="secondary" onClick={() => setDeleteAllOpen(true)} className="gap-1.5 text-sm h-8 px-3 whitespace-nowrap text-red-600 hover:text-red-700" disabled={actionsDisabled || deletingAll}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete All
                 </Button>
               )}
               {canCreate && (
@@ -466,13 +532,23 @@ export function ObjectivesTabContent({
                         {formatDate(obj.endDate)}
                       </span>
                     )}
-                    <div className="flex justify-end pt-0.5">
+                    <div className="flex flex-col items-end gap-1 pt-0.5">
                       <Badge
                         variant="outline"
                         className={cn("text-[11px] whitespace-nowrap", statusCfg.className)}
+                        title={status === "mastered" ? objectiveClosedByHint(obj.closedBy) : undefined}
                       >
                         {statusCfg.label}
                       </Badge>
+                      {obj.needsReview && (
+                        <Badge
+                          variant="outline"
+                          className="text-[11px] whitespace-nowrap bg-amber-50 text-amber-800 border-amber-300"
+                          title="The data changed after this objective was closed and may no longer meet the criteria. It stays closed until a clinician reviews it."
+                        >
+                          Needs review
+                        </Badge>
+                      )}
                     </div>
                     <div className="flex justify-center pt-0.5">
                       {canDelete && (
@@ -516,6 +592,12 @@ export function ObjectivesTabContent({
                 Edit All
               </Button>
             )}
+            {objectives.length > 0 && canDelete && (
+              <Button type="button" variant="secondary" onClick={() => setDeleteAllOpen(true)} className="gap-2 text-red-600 hover:text-red-700" disabled={actionsDisabled || deletingAll}>
+                <Trash2 className="h-4 w-4" />
+                Delete All
+              </Button>
+            )}
             {canCreate && (
               <Button type="button" variant="secondary" onClick={() => setGenerateOpen(true)} className="gap-2" disabled={actionsDisabled || stoLocked} title={stoLockTitle}>
                 <Sparkles className="h-4 w-4" />
@@ -525,6 +607,16 @@ export function ObjectivesTabContent({
           </div>
         )}
       </div>
+
+      <DeleteConfirmModal
+        isOpen={deleteAllOpen}
+        onClose={() => { if (!deletingAll) setDeleteAllOpen(false) }}
+        onConfirm={() => void handleDeleteAll()}
+        title="Delete all objectives"
+        message={`All ${objectives.length} objectives will be deleted, including the ones already in progress or mastered. This action cannot be undone.`}
+        itemName={targetName}
+        isDeleting={deletingAll}
+      />
 
       <ObjectiveFormModal
         open={formOpen}
@@ -537,6 +629,7 @@ export function ObjectivesTabContent({
         direction={direction}
         buildAutoName={buildLiveName}
         readOnly={actionsDisabled}
+        maxCriteriaValue={maxCriteriaValue}
       />
 
       <GenerateObjectivesModal
@@ -552,6 +645,7 @@ export function ObjectivesTabContent({
         direction={direction}
         categoryName={categoryName}
         unitOfTime={unitOfTime}
+        intervalLength={intervalLength}
         latestBaseline={latestBaseline}
       />
 
@@ -568,6 +662,7 @@ export function ObjectivesTabContent({
         direction={direction}
         categoryName={categoryName}
         unitOfTime={unitOfTime}
+        intervalLength={intervalLength}
         latestBaseline={latestBaseline}
         editMode
         initialObjectives={objectives}

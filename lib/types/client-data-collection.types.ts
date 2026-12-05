@@ -27,6 +27,8 @@ export interface ClientDataCollectionRecord {
   appointmentStatusId?: string
   appointmentStatusName?: string
   environmentalChange?: string | null
+  /** Provider who collected the session (requested to backend; absent until it ships) */
+  providerName?: string
 }
 
 /**

@@ -1,4 +1,4 @@
-import { serviceGet, servicePut } from "@/lib/services/baseService"
+import { serviceDelete, serviceGet, servicePut } from "@/lib/services/baseService"
 import { getApiErrorMessage } from "@/lib/utils/api-error-message"
 import type {
   UpsertClientDataCollectionDto,
@@ -97,6 +97,19 @@ export async function upsertClientDataCollectionValue(
   return ""
 }
 
+/**
+ * DELETE /client-data-collection/{id}
+ * Removes one recorded day (soft delete). Backend audits it and re-evaluates mastery in the same
+ * transaction; a closed objective that no longer meets the criteria gets needsReview, it is not
+ * reopened. Saving `value: 0` instead would record a zero, not remove the day.
+ */
+export async function deleteClientDataCollectionValue(recordId: string): Promise<void> {
+  const response = await serviceDelete<unknown>(`/client-data-collection/${encodeURIComponent(recordId)}`)
+  if (!response || (response.status !== 200 && response.status !== 204)) {
+    throw new Error(getApiErrorMessage(response?.data, "Failed to clear the day"))
+  }
+}
+
 // --- Helpers ---
 
 function normalizeByCategoryGroups(data: unknown): ClientDataCollectionByItemGroup[] {
@@ -137,6 +150,7 @@ function normalizeRecords(
         appointmentStatusName: asString(rec.appointmentStatusName) || undefined,
         environmentalChange:
           typeof rec.environmentalChange === "string" ? rec.environmentalChange : null,
+        providerName: asString(rec.providerName) || undefined,
       }
     })
     .filter((r): r is ClientDataCollectionRecord => r !== null)

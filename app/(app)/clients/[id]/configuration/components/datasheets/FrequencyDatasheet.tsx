@@ -18,10 +18,21 @@ import { getDateKey, parseLocalDate } from "./frequency-datasheet.types"
 import {
   DatasheetGridFrame, DatasheetHeader, RowLabel, NoteButton, SaveBar, AnimatePresence,
   TreatmentNotStartedNotice,
+  ProviderInitialsRow,
 } from "./shared-datasheet-components"
+import { providerInitialsByDate, staffInitials } from "./provider-initials"
 import { isTreatmentDay, treatmentStartKey } from "@/lib/modules/data-collection-chart/treatment"
 import { DatasheetChart } from "./DatasheetChart"
-import { appointmentsForDates } from "./appointments-for-dates"
+import {
+  appointmentIdForDate,
+  appointmentsForDates,
+  missingAppointmentMessage,
+  resolveSaveAppointments,
+  saveErrorMessage,
+  savedAppointmentsByDate,
+} from "./appointments-for-dates"
+import { toast } from "sonner"
+import { useClearDay } from "./clear-day"
 import { editedBaselineValues, liveFromCounts } from "@/lib/modules/data-collection-chart/inputs"
 import { useModulePermissions } from "@/lib/hooks/use-module-permissions"
 import { PermissionModule } from "@/lib/utils/permissions-new"
@@ -144,19 +155,30 @@ export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcC
   // Seed DC values from API into grid entries + snapshot atomically
   const seededDcRef = useRef<string | null>(null)
   useEffect(() => {
+    // Seeded per loaded window: a date of that window without a record is empty in backend too
+    // (cleared or moved), so it must not keep showing its old value
     const records = dcValues.records
-    if (records.length === 0) {
-      seededDcRef.current = null
-      return
-    }
-    const fingerprint = records.map((r) => `${r.id}:${r.value}:${r.environmentalChange ?? ""}`).sort().join(",")
+    const range = dcValues.loadedRange
+    if (!range) return
+    const fingerprint = `${range.startDate}..${range.endDate}|` +
+      records.map((r) => `${r.id}:${r.value}:${r.environmentalChange ?? ""}`).sort().join(",")
     if (seededDcRef.current === fingerprint) return
     seededDcRef.current = fingerprint
+    ds.seedDcRecords(records.map((rec) => ({ dateKey: rec.date.slice(0, 10), value: rec.value, environmentalChange: rec.environmentalChange })), range)
+  }, [dcValues.records, dcValues.loadedRange, ds])
 
-    ds.seedDcRecords(
-      records.map((rec) => ({ dateKey: rec.date.slice(0, 10), value: rec.value, environmentalChange: rec.environmentalChange }))
-    )
-  }, [dcValues.records, ds])
+  // "Clear day": removes a saved session day (an empty cell would save 0, a real measurement)
+  const { canClearDay, clearDay } = useClearDay({
+    records: dcValues.records,
+    canEdit,
+    isBaselineDate: ds.isBaselineDate,
+    canCollect,
+    appointmentsByDate: clientAppointments.appointmentsByDate,
+    pendingDateKeys: ds.getChangedDcDateKeys,
+    onCleared: () => { seededDcRef.current = null },
+    refetch: dcValues.refetch,
+    onItemsReload,
+  })
 
   // --- Baseline save ---
   const [baselineSaveState, setBaselineSaveState] = useState<"idle" | "saving" | "success">("idle")
@@ -169,7 +191,8 @@ export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcC
       ds.commitBaseline()
       setBaselineSaveState("success")
       setTimeout(() => setBaselineSaveState("idle"), 1500)
-    } catch {
+    } catch (err) {
+      toast.error(saveErrorMessage(err, "Failed to save the baseline"))
       setBaselineSaveState("idle")
     }
   }, [ds])
@@ -181,14 +204,16 @@ export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcC
     if (changedKeys.length === 0) return
     setDcSaveState("saving")
     try {
+      const savedByDate = savedAppointmentsByDate(dcValues.records)
       const appointmentsByDate = await appointmentsForDates(
         clientId,
         changedKeys,
         clientAppointments.appointmentsByDate,
       )
-      const promises = changedKeys.map((dateKey) => {
-        const appointment = appointmentsByDate.get(dateKey)
-        const resolvedAppointmentId = appointmentId ?? appointment?.id ?? null
+      const { linked, withoutAppointment } = resolveSaveAppointments(changedKeys, (dateKey) =>
+        appointmentIdForDate(dateKey, appointmentsByDate, { id: appointmentId, date: appointmentDate }, savedByDate),
+      )
+      const promises = linked.map(({ dateKey, appointmentId: resolvedAppointmentId }) => {
         const entry = ds.getEntry(dateKey)
         return upsertClientDataCollectionValue({
           clientServicePlanCategoryItemId: activeItem.id,
@@ -199,6 +224,15 @@ export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcC
         })
       })
       await Promise.all(promises)
+      if (withoutAppointment.length > 0) {
+        // Days without a session are not sent: they stay pending in the grid; the rest is reloaded
+        toast.warning(missingAppointmentMessage(withoutAppointment))
+        seededDcRef.current = null
+        await dcValues.refetch()
+        if (linked.length > 0) await onItemsReload?.()
+        setDcSaveState("idle")
+        return
+      }
       ds.commitDcValues()
       seededDcRef.current = null
       await dcValues.refetch()
@@ -206,10 +240,11 @@ export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcC
       await onItemsReload?.()
       setDcSaveState("success")
       setTimeout(() => setDcSaveState("idle"), 1500)
-    } catch {
+    } catch (err) {
+      toast.error(saveErrorMessage(err, "Failed to save the data collection"))
       setDcSaveState("idle")
     }
-  }, [clientId, ds, clientAppointments.appointmentsByDate, activeItem.id, dcValues, onItemsReload])
+  }, [clientId, ds, clientAppointments.appointmentsByDate, activeItem.id, dcValues, onItemsReload, appointmentId, appointmentDate])
 
   // Chart: what the grid shows right now, including unsaved edits
   const chartLive = useMemo(
@@ -229,6 +264,19 @@ export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcC
     return map
   }, [dcValues.records])
 
+  // Initials of who collected each day: the session's provider, not typed by hand
+  const initialsByDate = useMemo(
+    () =>
+      providerInitialsByDate({
+        records: dcValues.records,
+        appointments: clientAppointments.appointments,
+        appointmentsByDate: clientAppointments.appointmentsByDate,
+        baselines: activeItem.baseline,
+      }),
+    [dcValues.records, clientAppointments.appointments, clientAppointments.appointmentsByDate, activeItem.baseline],
+  )
+  const staffOnScreen = useMemo(() => staffInitials(displayDays, initialsByDate), [displayDays, initialsByDate])
+
   const toggleColWidth = hasBaselineDays ? "36px " : ""
   const gridCols = `200px ${toggleColWidth}repeat(${displayDays.length}, minmax(${ds.rangeMode === "month" ? "80" : "120"}px, 1fr))`
 
@@ -240,8 +288,8 @@ export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcC
         periodLabel={ds.periodLabel}
         monthYearLabel={ds.monthYearLabel}
         dateRange={ds.dateRange}
-        staffAvatars={ds.staffAvatars}
-        staffCount={ds.staffCount}
+        staffAvatars={staffOnScreen}
+        staffCount={staffOnScreen.length}
         minDate={ds.minDate}
         canGoPrev={ds.canGoPrev}
         onPrev={ds.goToPrev}
@@ -356,6 +404,18 @@ export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcC
                 )
               })}
             </div>
+
+            {/* Row: Initials (provider of the session, read-only) */}
+            <ProviderInitialsRow
+              gridCols={gridCols}
+              days={displayDays}
+              withBaselineToggle={hasBaselineDays}
+              isBaselineDate={ds.isBaselineDate}
+              isToday={ds.isToday}
+              initialsFor={(key) => initialsByDate.get(key)}
+              canClearDay={canClearDay}
+              onClearDay={clearDay}
+            />
 
             {/* Row: Environmental Changes */}
             <div className="grid border-b border-slate-100" style={{ gridTemplateColumns: gridCols }}>

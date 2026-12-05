@@ -29,7 +29,18 @@ export function parseObjectivePeriod(name: string | null | undefined): Objective
 
 export type ObjectiveEvaluation =
   | { status: "evaluated"; period: ObjectivePeriod; value: number; met: boolean; periodLabel: string }
-  /** No finished period with data inside both the objective and the selected range */
+  /**
+   * The latest finished period in view has no records. Backend's mastery engine counts it as not
+   * met and it breaks the streak (answer 2026-12-04), so the last period with data is not shown
+   * as if it were the current result.
+   */
+  | {
+      status: "no-data"
+      period: ObjectivePeriod
+      periodLabel: string
+      lastWithData: { value: number; met: boolean; periodLabel: string } | null
+    }
+  /** No finished period inside both the objective and the selected range */
   | { status: "pending"; period: ObjectivePeriod }
 
 export function combineValues(values: number[], method: ServicePlanValueType): number | null {
@@ -77,21 +88,47 @@ export function evaluateObjective(params: {
     return finished && from >= rangeStart && to <= rangeEnd && (!start || from >= start) && (!end || to <= end)
   }
 
-  const eligible = days.filter((d) => d.value != null && isWhole(d.dateKey))
-  if (eligible.length === 0) return { status: "pending", period }
-
   const interval = OBJECTIVE_PERIOD_INTERVAL[period]
-  const latest = resolveChartPeriod(parseLocalDate(eligible[eligible.length - 1].dateKey), interval)
-  const values = eligible
-    .filter((d) => resolveChartPeriod(parseLocalDate(d.dateKey), interval).key === latest.key)
-    .map((d) => d.value!)
-  const value = Math.round(combineValues(values, aggregation)! * 100) / 100
 
+  const eligible = days.filter((d) => d.value != null && isWhole(d.dateKey))
+
+  // The latest finished week/month in view, whether or not it has data. A day without a session
+  // is normal (weekends), so a daily objective is still judged on its latest day with data.
+  let latestWhole: { key: string; label: string } | null = null
+  if (period === "day" && eligible.length > 0) {
+    latestWhole = resolveChartPeriod(parseLocalDate(eligible[eligible.length - 1].dateKey), interval)
+  }
+  let cursor = parseLocalDate(rangeEnd < todayKey ? rangeEnd : todayKey)
+  for (let guard = 0; period !== "day" && guard < 1000 && getDateKey(cursor) >= rangeStart; guard++) {
+    if (isWhole(getDateKey(cursor))) {
+      latestWhole = resolveChartPeriod(cursor, interval)
+      break
+    }
+    const [from] = periodBounds(cursor, interval)
+    cursor = new Date(from.getFullYear(), from.getMonth(), from.getDate() - 1)
+  }
+  if (!latestWhole) return { status: "pending", period }
+
+  const resultOf = (periodKey: string) => {
+    const values = eligible
+      .filter((d) => resolveChartPeriod(parseLocalDate(d.dateKey), interval).key === periodKey)
+      .map((d) => d.value!)
+    const combined = combineValues(values, aggregation)
+    if (combined == null) return null
+    const value = Math.round(combined * 100) / 100
+    return { value, met: meetsCriteria(value, operator, Number(target))! }
+  }
+
+  const latest = resultOf(latestWhole.key)
+  if (latest) return { status: "evaluated", period, ...latest, periodLabel: latestWhole.label }
+
+  const lastDay = eligible[eligible.length - 1]
+  const lastPeriod = lastDay ? resolveChartPeriod(parseLocalDate(lastDay.dateKey), interval) : null
+  const last = lastPeriod ? resultOf(lastPeriod.key) : null
   return {
-    status: "evaluated",
+    status: "no-data",
     period,
-    value,
-    met: meetsCriteria(value, operator, Number(target))!,
-    periodLabel: latest.label,
+    periodLabel: latestWhole.label,
+    lastWithData: last && lastPeriod ? { ...last, periodLabel: lastPeriod.label } : null,
   }
 }

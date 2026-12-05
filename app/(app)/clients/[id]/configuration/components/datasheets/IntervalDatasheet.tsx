@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { BarChart3, FileText, User, CalendarCheck2, ChevronLeft, ChevronRight } from "lucide-react"
+import { BarChart3, FileText, CalendarCheck2, ChevronLeft, ChevronRight } from "lucide-react"
 import { addDays, format } from "date-fns"
 import { cn } from "@/lib/utils"
 import type { ClientServicePlanCategoryMappedItem } from "@/lib/types/client-service-plan.types"
@@ -15,13 +15,26 @@ import { getDateKey, parseLocalDate, calculateIntervalPercentage, countPositive,
 import {
   DatasheetGridFrame, DatasheetHeader, RowLabel, NoteButton, SaveBar, AnimatePresence,
   TreatmentNotStartedNotice,
+  BaselineSetupNeededNotice,
+  ProviderInitialsRow,
 } from "./shared-datasheet-components"
+import { providerInitialsByDate, staffInitials } from "./provider-initials"
 import { isTreatmentDay, treatmentStartKey } from "@/lib/modules/data-collection-chart/treatment"
 import { DatasheetChart } from "./DatasheetChart"
-import { appointmentsForDates } from "./appointments-for-dates"
+import {
+  appointmentIdForDate,
+  appointmentsForDates,
+  missingAppointmentMessage,
+  resolveSaveAppointments,
+  saveErrorMessage,
+  savedAppointmentsByDate,
+} from "./appointments-for-dates"
+import { toast } from "sonner"
+import { useClearDay } from "./clear-day"
 import { editedBaselineValues, liveFromEntries } from "@/lib/modules/data-collection-chart/inputs"
 import { useModulePermissions } from "@/lib/hooks/use-module-permissions"
 import { PermissionModule } from "@/lib/utils/permissions-new"
+import { DEFAULT_INTERVAL_LENGTH, DEFAULT_NUMBER_OF_INTERVALS } from "@/lib/modules/data-collection-chart/time-sampling"
 
 interface IntervalDatasheetProps {
   clientId: string
@@ -35,8 +48,12 @@ interface IntervalDatasheetProps {
 
 export function IntervalDatasheet({ clientId, activeItem, categoryTypeName, dcConfig, appointmentId, appointmentDate, onItemsReload }: IntervalDatasheetProps) {
   const { canEdit } = useModulePermissions(PermissionModule.CLIENT_SERVICE_PLAN)
-  const numberOfIntervals = dcConfig?.suggestedNumberOfRecordings ?? 10
-  const intervalLength = dcConfig?.intervalLength ?? 10
+  // Same fallbacks as the chart and the config forms, so the three screens compute the same %
+  const numberOfIntervals =
+    dcConfig?.suggestedNumberOfRecordings && dcConfig.suggestedNumberOfRecordings > 0
+      ? dcConfig.suggestedNumberOfRecordings
+      : DEFAULT_NUMBER_OF_INTERVALS
+  const intervalLength = dcConfig?.intervalLength && dcConfig.intervalLength > 0 ? dcConfig.intervalLength : DEFAULT_INTERVAL_LENGTH
   const unitOfTime = dcConfig?.unitOfTime ?? "SECONDS"
   const unitLabel = unitOfTime === "SECONDS" ? "Seconds" : unitOfTime === "MINUTES" ? "Minutes" : unitOfTime === "HOURS" ? "Hours" : "Days"
 
@@ -58,6 +75,18 @@ export function IntervalDatasheet({ clientId, activeItem, categoryTypeName, dcCo
     }
     return map
   }, [activeItem.baseline, numberOfIntervals, intervalLength, unitOfTime])
+
+  // Older baselines without their own setup: backend needs it before taking new + / − (422 otherwise)
+  const baselinesNeedingSetup = useMemo(() => {
+    const keys = new Set<string>()
+    for (const b of activeItem.baseline ?? []) {
+      if (!b.date) continue
+      const hasSetup =
+        (b.suggestedNumberOfRecordings ?? 0) > 0 && (b.intervalLength ?? 0) > 0 && Boolean(b.unitOfTime)
+      if (!hasSetup) keys.add(getDateKey(parseLocalDate(b.date)))
+    }
+    return keys
+  }, [activeItem.baseline])
 
   // --- Gap detection ---
   const gapDateKeys = useMemo(() => {
@@ -155,13 +184,30 @@ export function IntervalDatasheet({ clientId, activeItem, categoryTypeName, dcCo
   // Seed DC values
   const seededDcRef = useRef<string | null>(null)
   useEffect(() => {
+    // Seeded per loaded window: a date of that window without a record is empty in backend too
+    // (cleared or moved), so it must not keep showing its old value
     const records = dcValues.records
-    if (records.length === 0) { seededDcRef.current = null; return }
-    const fingerprint = records.map((r) => `${r.id}:${r.value}:${r.environmentalChange ?? ""}`).sort().join(",")
+    const range = dcValues.loadedRange
+    if (!range) return
+    const fingerprint = `${range.startDate}..${range.endDate}|` +
+      records.map((r) => `${r.id}:${r.value}:${r.environmentalChange ?? ""}`).sort().join(",")
     if (seededDcRef.current === fingerprint) return
     seededDcRef.current = fingerprint
-    ds.seedDcRecords(records.map((rec) => ({ dateKey: rec.date.slice(0, 10), value: rec.value, environmentalChange: rec.environmentalChange })))
-  }, [dcValues.records, ds])
+    ds.seedDcRecords(records.map((rec) => ({ dateKey: rec.date.slice(0, 10), value: rec.value, environmentalChange: rec.environmentalChange })), range)
+  }, [dcValues.records, dcValues.loadedRange, ds])
+
+  // "Clear day": removes a saved session day (an empty cell would save 0, a real measurement)
+  const { canClearDay, clearDay } = useClearDay({
+    records: dcValues.records,
+    canEdit,
+    isBaselineDate: ds.isBaselineDate,
+    canCollect,
+    appointmentsByDate: clientAppointments.appointmentsByDate,
+    pendingDateKeys: ds.getChangedDcDateKeys,
+    onCleared: () => { seededDcRef.current = null },
+    refetch: dcValues.refetch,
+    onItemsReload,
+  })
 
   // Baseline save
   const [baselineSaveState, setBaselineSaveState] = useState<"idle" | "saving" | "success">("idle")
@@ -174,7 +220,10 @@ export function IntervalDatasheet({ clientId, activeItem, categoryTypeName, dcCo
       ds.commitBaseline()
       setBaselineSaveState("success")
       setTimeout(() => setBaselineSaveState("idle"), 1500)
-    } catch { setBaselineSaveState("idle") }
+    } catch (err) {
+      toast.error(saveErrorMessage(err, "Failed to save the baseline"))
+      setBaselineSaveState("idle")
+    }
   }, [ds])
 
   // DC values save — stores count of positive intervals
@@ -184,14 +233,16 @@ export function IntervalDatasheet({ clientId, activeItem, categoryTypeName, dcCo
     if (changedKeys.length === 0) return
     setDcSaveState("saving")
     try {
+      const savedByDate = savedAppointmentsByDate(dcValues.records)
       const appointmentsByDate = await appointmentsForDates(
         clientId,
         changedKeys,
         clientAppointments.appointmentsByDate,
       )
-      const promises = changedKeys.map((dateKey) => {
-        const appointment = appointmentsByDate.get(dateKey)
-        const resolvedAppointmentId = appointmentId ?? appointment?.id ?? null
+      const { linked, withoutAppointment } = resolveSaveAppointments(changedKeys, (dateKey) =>
+        appointmentIdForDate(dateKey, appointmentsByDate, { id: appointmentId, date: appointmentDate }, savedByDate),
+      )
+      const promises = linked.map(({ dateKey, appointmentId: resolvedAppointmentId }) => {
         const entry = ds.getEntry(dateKey)
         return upsertClientDataCollectionValue({
           clientServicePlanCategoryItemId: activeItem.id,
@@ -202,14 +253,26 @@ export function IntervalDatasheet({ clientId, activeItem, categoryTypeName, dcCo
         })
       })
       await Promise.all(promises)
+      if (withoutAppointment.length > 0) {
+        // Days without a session are not sent: they stay pending in the grid; the rest is reloaded
+        toast.warning(missingAppointmentMessage(withoutAppointment))
+        seededDcRef.current = null
+        await dcValues.refetch()
+        if (linked.length > 0) await onItemsReload?.()
+        setDcSaveState("idle")
+        return
+      }
       ds.commitDcValues()
       seededDcRef.current = null
       await dcValues.refetch()
       await onItemsReload?.()
       setDcSaveState("success")
       setTimeout(() => setDcSaveState("idle"), 1500)
-    } catch { setDcSaveState("idle") }
-  }, [clientId, ds, clientAppointments.appointmentsByDate, activeItem.id, dcValues, onItemsReload])
+    } catch (err) {
+      toast.error(saveErrorMessage(err, "Failed to save the data collection"))
+      setDcSaveState("idle")
+    }
+  }, [clientId, ds, clientAppointments.appointmentsByDate, activeItem.id, dcValues, onItemsReload, appointmentId, appointmentDate])
 
   // Chart: what the grid shows right now, including unsaved edits
   const chartLive = useMemo(
@@ -230,6 +293,19 @@ export function IntervalDatasheet({ clientId, activeItem, categoryTypeName, dcCo
     return map
   }, [dcValues.records])
 
+  // Initials of who collected each day: the session's provider, not typed by hand
+  const initialsByDate = useMemo(
+    () =>
+      providerInitialsByDate({
+        records: dcValues.records,
+        appointments: clientAppointments.appointments,
+        appointmentsByDate: clientAppointments.appointmentsByDate,
+        baselines: activeItem.baseline,
+      }),
+    [dcValues.records, clientAppointments.appointments, clientAppointments.appointmentsByDate, activeItem.baseline],
+  )
+  const staffOnScreen = useMemo(() => staffInitials(displayDays, initialsByDate), [displayDays, initialsByDate])
+
   const toggleColWidth = hasBaselineDays ? "36px " : ""
   const gridCols = `200px ${toggleColWidth}repeat(${displayDays.length}, minmax(${ds.rangeMode === "month" ? "80" : "120"}px, 1fr))`
 
@@ -237,7 +313,7 @@ export function IntervalDatasheet({ clientId, activeItem, categoryTypeName, dcCo
     <div className="space-y-4">
       <DatasheetHeader
         rangeMode={ds.rangeMode} periodLabel={ds.periodLabel} monthYearLabel={ds.monthYearLabel}
-        dateRange={ds.dateRange} staffAvatars={ds.staffAvatars} staffCount={ds.staffCount}
+        dateRange={ds.dateRange} staffAvatars={staffOnScreen} staffCount={staffOnScreen.length}
         minDate={ds.minDate} canGoPrev={ds.canGoPrev}
         onPrev={ds.goToPrev} onNext={ds.goToNext} onToday={ds.goToToday}
         onChangeMode={ds.changeMode} onGoToDate={ds.goToDate} onSetRange={ds.setRange}
@@ -247,6 +323,8 @@ export function IntervalDatasheet({ clientId, activeItem, categoryTypeName, dcCo
         const key = getDateKey(day)
         return !ds.isBaselineDate(key) && !canCollect(key) && clientAppointments.appointmentsByDate.has(key)
       }) && <TreatmentNotStartedNotice />}
+
+      {canEdit && displayDays.some((day) => baselinesNeedingSetup.has(getDateKey(day))) && <BaselineSetupNeededNotice />}
 
       <DatasheetGridFrame maxHeightClass="max-h-[min(35vh,340px)]">
           <div className={ds.rangeMode === "month" ? "min-w-350" : "min-w-270"}>
@@ -287,7 +365,14 @@ export function IntervalDatasheet({ clientId, activeItem, categoryTypeName, dcCo
                       <span className={cn("font-bold leading-none", ds.rangeMode === "month" ? "text-sm" : "text-lg")}>{format(day, "dd")}</span>
                       <span className={cn("font-semibold uppercase leading-none mt-0.5", ds.rangeMode === "month" ? "text-[8px]" : "text-[10px]", today ? "text-white/80" : "text-slate-400")}>{format(day, "MMM")}</span>
                     </div>
-                    {isBaseline && baselineConfigByDate.has(key) && (
+                    {isBaseline && baselinesNeedingSetup.has(key) ? (
+                      <span
+                        className="text-[10px] font-semibold text-amber-600 whitespace-nowrap"
+                        title="Save this baseline's intervals, interval length and unit in the Baselines tab"
+                      >
+                        Setup needed
+                      </span>
+                    ) : isBaseline && baselineConfigByDate.has(key) && (
                       <span
                         className="text-[10px] font-semibold text-red-400 tabular-nums whitespace-nowrap"
                         title="Intervals × interval length configured for this baseline day"
@@ -316,7 +401,11 @@ export function IntervalDatasheet({ clientId, activeItem, categoryTypeName, dcCo
                   const today = ds.isToday(day)
                   const isBaseline = ds.isBaselineDate(key)
                   const appointment = clientAppointments.appointmentsByDate.get(key)
-                  const isEditable = canEdit && (isBaseline || (appointment != null && !(appointment.blocked ?? false) && canCollect(key)))
+                  const isEditable =
+                    canEdit &&
+                    (isBaseline
+                      ? !baselinesNeedingSetup.has(key)
+                      : appointment != null && !(appointment.blocked ?? false) && canCollect(key))
                   const value = entry.intervals[idx] ?? null
                   // Un día con menos intervalos que el máximo no usa las filas sobrantes
                   const outOfRange = idx >= entry.numberOfIntervals
@@ -374,30 +463,17 @@ export function IntervalDatasheet({ clientId, activeItem, categoryTypeName, dcCo
               })}
             </div>
 
-            {/* Row: Initials */}
-            <div className="grid border-b border-slate-100" style={{ gridTemplateColumns: gridCols }}>
-              <RowLabel icon={<User className="h-4 w-4 text-slate-400" />} title="Initials" />
-              {hasBaselineDays && <div className="border-r border-slate-100 bg-red-50/20" />}
-              {displayDays.map((day) => {
-                const key = getDateKey(day)
-                const entry = ds.getEntry(key)
-                const today = ds.isToday(day)
-                const isBaseline = ds.isBaselineDate(key)
-                return (
-                  <div key={key} className={cn("flex items-center justify-center px-2 py-3", isBaseline && "bg-red-50/60", today && !isBaseline && "bg-[#037ECC]/3")}>
-                    <input
-                      type="text"
-                      value={entry.initials}
-                      onChange={(e) => ds.setInitials(key, e.target.value)}
-                      disabled={!canEdit}
-                      maxLength={3}
-                      className="h-8 w-14 rounded-lg bg-white border border-slate-200 text-center text-xs font-semibold text-slate-700 uppercase outline-none focus:border-[#037ECC] focus:ring-2 focus:ring-[#037ECC]/15 transition-all"
-                      placeholder="—"
-                    />
-                  </div>
-                )
-              })}
-            </div>
+            {/* Row: Initials (provider of the session, read-only) */}
+            <ProviderInitialsRow
+              gridCols={gridCols}
+              days={displayDays}
+              withBaselineToggle={hasBaselineDays}
+              isBaselineDate={ds.isBaselineDate}
+              isToday={ds.isToday}
+              initialsFor={(key) => initialsByDate.get(key)}
+              canClearDay={canClearDay}
+              onClearDay={clearDay}
+            />
 
             {/* Row: Environmental Changes */}
             <div className="grid" style={{ gridTemplateColumns: gridCols }}>

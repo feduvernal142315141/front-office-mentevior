@@ -302,7 +302,8 @@ export function BaselinesTabContent({
                     />
                   </div>
                 )}
-                <div className={cn("flex-1 min-w-0", requiresSessionDuration ? "hidden" : "hidden 2xl:block")}>
+                {/* Time sampling already fills the row with its setup: the note goes on its own line */}
+                <div className={cn("flex-1 min-w-0", requiresSessionDuration || timeSampling ? "hidden" : "hidden 2xl:block")}>
                   <FloatingInput
                     label="Environmental Changes"
                     value={row.comments}
@@ -326,7 +327,7 @@ export function BaselinesTabContent({
                   </button>
                 )}
               </div>
-              <div className={requiresSessionDuration ? undefined : "2xl:hidden"}>
+              <div className={requiresSessionDuration || timeSampling ? undefined : "2xl:hidden"}>
                 <FloatingInput
                   label="Environmental Changes"
                   value={row.comments}

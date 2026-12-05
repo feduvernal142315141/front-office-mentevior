@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   CalendarDays, ChevronLeft, ChevronRight, FileText,
   Plus, Save, RotateCcw, Loader2, Check,
-  CalendarRange, ChevronDown, ChevronUp, Info,
+  CalendarRange, ChevronDown, ChevronUp, Eraser, Info, User,
 } from "lucide-react"
 import { addDays, format, startOfWeek } from "date-fns"
 import { AnimatePresence, motion } from "framer-motion"
@@ -13,6 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar"
 import { TREATMENT_NOT_STARTED_MESSAGE } from "@/lib/modules/data-collection-chart/treatment"
 import type { RangeMode } from "./useFrequencyDatasheet"
+import { getDateKey } from "./datasheet-utils"
 
 // ─── Premium Header ──────────────────────────────────────────────────────────
 
@@ -335,6 +336,77 @@ export function DatasheetGridFrame({ maxHeightClass, children }: { maxHeightClas
   )
 }
 
+/**
+ * Initials of the provider who collected each day. Read-only: they come from the session's
+ * provider (see provider-initials.ts), so every data collection method shows them the same way.
+ */
+export function ProviderInitialsRow({
+  gridCols,
+  days,
+  withBaselineToggle,
+  isBaselineDate,
+  isToday,
+  initialsFor,
+  canClearDay,
+  onClearDay,
+}: {
+  gridCols: string
+  days: Date[]
+  /** The grid has the collapsible baseline column after the label */
+  withBaselineToggle: boolean
+  isBaselineDate: (dateKey: string) => boolean
+  isToday: (day: Date) => boolean
+  initialsFor: (dateKey: string) => { initials: string; name: string } | undefined
+  /** A saved session day that can be removed (see clear-day.ts) */
+  canClearDay?: (dateKey: string) => boolean
+  onClearDay?: (dateKey: string) => void
+}) {
+  return (
+    <div className="grid border-b border-slate-100" style={{ gridTemplateColumns: gridCols }}>
+      <RowLabel icon={<User className="h-4 w-4 text-slate-400" />} title="Initials" />
+      {withBaselineToggle && <div className="border-r border-slate-100 bg-red-50/20" />}
+      {days.map((day) => {
+        const key = getDateKey(day)
+        const isBaseline = isBaselineDate(key)
+        const found = initialsFor(key)
+        const clearable = !!onClearDay && !!canClearDay?.(key)
+        return (
+          <div
+            key={key}
+            className={cn(
+              "flex items-center justify-center gap-1 px-2 py-3",
+              isBaseline && "bg-red-50/60",
+              isToday(day) && !isBaseline && "bg-[#037ECC]/3",
+            )}
+          >
+            {found ? (
+              <span
+                className="inline-flex h-7 min-w-9 items-center justify-center rounded-full bg-slate-100 px-2 text-[11px] font-bold text-slate-600"
+                title={found.name}
+              >
+                {found.initials}
+              </span>
+            ) : (
+              <span className="text-xs text-slate-300">—</span>
+            )}
+            {clearable && (
+              <button
+                type="button"
+                onClick={() => onClearDay?.(key)}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
+                title="Clear this day"
+                aria-label={`Clear ${format(day, "MMM d")}`}
+              >
+                <Eraser className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export function RowLabel({ icon, title, badge, badgeColor }: { icon: React.ReactNode; title: string; badge?: string; badgeColor?: "blue" | "teal" }) {
   return (
     <div className="flex items-center gap-3 px-4 py-3 bg-white border-r border-slate-100 sticky left-0 z-10 shadow-[2px_0_8px_rgba(0,0,0,0.04)]">
@@ -391,6 +463,24 @@ export function SaveBar({ label, sublabel, saveLabel, saveState, onSave, onDisca
 }
 
 export { AnimatePresence }
+
+// ─── Time-sampling baseline without its own setup ────────────────────────────
+
+/**
+ * Older time-sampling baselines have no interval setup of their own. Backend rejects new results
+ * for them with a 422 until the setup is saved, so their + / − cells stay locked.
+ */
+export function BaselineSetupNeededNotice() {
+  return (
+    <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700">
+      <Info className="mt-px h-3.5 w-3.5 shrink-0" />
+      <span>
+        Some baseline days have no interval setup of their own. Save their number of intervals, interval length
+        and unit in the Baselines tab to record + / − on those days.
+      </span>
+    </div>
+  )
+}
 
 // ─── Treatment not started ───────────────────────────────────────────────────
 

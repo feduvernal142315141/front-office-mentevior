@@ -1,10 +1,12 @@
 "use client"
 
-import { Target } from "lucide-react"
+import { AlertTriangle, Target } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
+  needsReviewMessage,
   normalizeObjectiveStatus,
   objectiveStoLabel,
+  objectivesNeedingReview,
   resolveActiveObjective,
 } from "@/lib/modules/data-collection-chart/objectives"
 import type { ClientServicePlanItemObjective } from "@/lib/types/client-service-plan.types"
@@ -39,6 +41,7 @@ const STATUS_STYLES = {
 
 export function ActiveObjectiveBanner({ objectives }: ActiveObjectiveBannerProps) {
   const activeObjective = resolveActiveObjective(objectives)
+  const reviewMessage = needsReviewMessage(objectivesNeedingReview(objectives))
 
   if (!activeObjective) return null
 
@@ -46,7 +49,7 @@ export function ActiveObjectiveBanner({ objectives }: ActiveObjectiveBannerProps
   const style = STATUS_STYLES[status]
   const stoLabel = objectiveStoLabel(activeObjective)
 
-  return (
+  const banner = (
     <div className={cn("flex items-start gap-3 rounded-xl border p-3.5", style.border, style.bg)}>
       <div className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", style.badge)}>
         <Target className="h-4 w-4" />
@@ -63,6 +66,18 @@ export function ActiveObjectiveBanner({ objectives }: ActiveObjectiveBannerProps
         <p className="text-xs text-slate-600 leading-relaxed line-clamp-2">
           {activeObjective.name.replace(/^STO#?\d+:\s*/i, "")}
         </p>
+      </div>
+    </div>
+  )
+
+  if (!reviewMessage) return banner
+
+  return (
+    <div className="space-y-2">
+      {banner}
+      <div role="status" className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+        <p className="leading-relaxed">{reviewMessage}</p>
       </div>
     </div>
   )

@@ -10,7 +10,7 @@ import {
   calculateDailyAggregate,
 } from "./duration-datasheet.types"
 import { getDateKey, parseLocalDate } from "./datasheet-utils"
-import { mergeSavedEntries } from "./merge-saved-records"
+import { dateKeyWithin, mergeSavedEntries, mergeSavedSnapshot } from "./merge-saved-records"
 import { isTreatmentDay } from "@/lib/modules/data-collection-chart/treatment"
 
 export type RangeMode = "week" | "month" | "custom"
@@ -146,7 +146,9 @@ export function useDurationDatasheet(
   originalDcRef.current = originalDcEntries
 
   // Seed DC records; dates outside this load and unsaved edits are left as they are
-  const seedDcRecords = useCallback((records: { dateKey: string; value: number; environmentalChange?: string | null }[]) => {
+  const seedDcRecords = useCallback((records: { dateKey: string; value: number; environmentalChange?: string | null }[], loadedRange?: { startDate: string; endDate: string } | null) => {
+    const inRange = dateKeyWithin(loadedRange)
+    const isLoadedDate = inRange ? (key: string) => inRange(key) && !baselineDateKeys.has(key) : undefined
     const loaded: DurationWeekEntries = {}
     for (const rec of records) {
       if (baselineDateKeys.has(rec.dateKey)) continue
@@ -163,11 +165,12 @@ export function useDurationDatasheet(
         current,
         saved,
         loaded,
+        isLoadedDate,
         isSame: (a, b) =>
           aggregate(a) === aggregate(b) && (a?.environmentalNote ?? "") === (b?.environmentalNote ?? ""),
       }),
     )
-    setOriginalDcEntries((previous) => ({ ...previous, ...loaded }))
+    setOriginalDcEntries((previous) => mergeSavedSnapshot({ saved: previous, loaded, isLoadedDate }))
   }, [numberOfRecordings, baselineDateKeys, dailyValueMethod])
 
   // Dirty detection

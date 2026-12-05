@@ -110,8 +110,8 @@ export function useDataCollectionChart({
   )
 
   const appearance = useMemo(
-    () => resolveChartAppearance(chartConfig, metric.kind, unitOfTime),
-    [chartConfig, metric.kind, unitOfTime],
+    () => resolveChartAppearance(chartConfig, metric.kind, unitOfTime, typeName),
+    [chartConfig, metric.kind, unitOfTime, typeName],
   )
 
   const records = useMemo(

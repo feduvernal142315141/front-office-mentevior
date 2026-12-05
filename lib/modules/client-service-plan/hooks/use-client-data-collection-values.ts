@@ -25,6 +25,11 @@ interface UseClientDataCollectionValuesResult {
   recordsByDate: Map<string, ClientDataCollectionRecord>
   isLoading: boolean
   error: string | null
+  /**
+   * Date window the current `records` were loaded for (null while nothing was loaded, after an
+   * error, or for an assessment). A date inside it without a record has no data in backend.
+   */
+  loadedRange: { startDate: string; endDate: string } | null
   /** Save a single value (upsert). Refreshes records on success. */
   saveValue: (dto: UpsertClientDataCollectionDto) => Promise<void>
   isSaving: boolean
@@ -41,10 +46,12 @@ export function useClientDataCollectionValues(
   const [isLoading, setIsLoading] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [loadedRange, setLoadedRange] = useState<{ startDate: string; endDate: string } | null>(null)
 
   const fetch = useCallback(async () => {
     if (!hasQuery) {
       setRecords([])
+      setLoadedRange(null)
       setIsLoading(false)
       return
     }
@@ -60,9 +67,11 @@ export function useClientDataCollectionValues(
         assessmentId,
       })
       setRecords(data)
+      setLoadedRange(assessmentId ? null : { startDate, endDate })
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load data collection values")
       setRecords([])
+      setLoadedRange(null)
     } finally {
       setIsLoading(false)
     }
@@ -74,6 +83,7 @@ export function useClientDataCollectionValues(
     void (async () => {
       if (!hasQuery) {
         setRecords([])
+        setLoadedRange(null)
         return
       }
 
@@ -89,10 +99,12 @@ export function useClientDataCollectionValues(
         })
         if (!active) return
         setRecords(data)
+        setLoadedRange(assessmentId ? null : { startDate, endDate })
       } catch (err) {
         if (!active) return
         setError(err instanceof Error ? err.message : "Failed to load data collection values")
         setRecords([])
+        setLoadedRange(null)
       } finally {
         if (active) setIsLoading(false)
       }
@@ -132,6 +144,7 @@ export function useClientDataCollectionValues(
     recordsByDate: recordsByDate(),
     isLoading,
     error,
+    loadedRange,
     saveValue,
     isSaving,
     refetch: fetch,

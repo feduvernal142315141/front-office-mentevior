@@ -57,6 +57,10 @@ export interface DataCollectionObjectiveData {
   periodSmartCriteriaCatalogId: string
   valueDuration: number
   periodDurationCatalogId: string
+  /** Output only, never sent back: who closed it. null = unknown (not "manual") */
+  closedBy?: "AUTO" | "MANUAL" | null
+  /** Output only, never sent back: closed objective whose data changed afterwards */
+  needsReview?: boolean
 }
 
 export interface DataCollectionBaselineData {

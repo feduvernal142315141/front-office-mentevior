@@ -38,6 +38,8 @@ import {
 
 export interface LatestBaseline {
   value: string
+  /** How the value reads in the hint ("40%" for time sampling, where `value` is a count of "+") */
+  label?: string
   date?: string
   periodCatalogId?: string
 }
@@ -69,7 +71,11 @@ type GenerateFieldErrorKey =
 
 type GenerateFieldErrors = Partial<Record<GenerateFieldErrorKey, boolean>>
 
-function validateGenerateForm(form: GenerateFormState, isPercentType: boolean): GenerateFieldErrors {
+function validateGenerateForm(
+  form: GenerateFormState,
+  isPercentType: boolean,
+  operatorConflict: boolean,
+): GenerateFieldErrors {
   const errors: GenerateFieldErrors = {}
 
   if (form.generationMode === "number_of_objectives") {
@@ -94,7 +100,8 @@ function validateGenerateForm(form: GenerateFormState, isPercentType: boolean): 
     if (form.startValue !== "" && Number(form.startValue) > 100) errors.startValue = true
     if (form.endValue !== "" && Number(form.endValue) > 100) errors.endValue = true
   }
-  if (!form.operatorSmartCriteria) errors.operatorSmartCriteria = true
+  // An operator against the values gives objectives like "reduce … to 30% or more": not savable
+  if (!form.operatorSmartCriteria || operatorConflict) errors.operatorSmartCriteria = true
   if (!form.periodSmartCriteriaCatalogId) errors.periodSmartCriteriaCatalogId = true
   if (!form.valueDuration || Number(form.valueDuration) < 1) errors.valueDuration = true
   if (!form.periodDurationCatalogId) errors.periodDurationCatalogId = true
@@ -193,6 +200,8 @@ interface GenerateObjectivesModalProps {
   categoryName?: string
   /** ServicePlanUnitOfTime del item (SECONDS/MINUTES/…), para tipos de duración */
   unitOfTime?: string
+  /** Time sampling: longitud del intervalo del item, se nombra en la frase del objetivo */
+  intervalLength?: number
   /** Último baseline registrado; pre-carga el período al abrir en modo generar */
   latestBaseline?: LatestBaseline
   /** When true, pre-populates form from initialObjectives and replaces on save */
@@ -213,6 +222,7 @@ export function GenerateObjectivesModal({
   direction,
   categoryName,
   unitOfTime,
+  intervalLength,
   latestBaseline,
   editMode = false,
   initialObjectives,
@@ -256,7 +266,7 @@ export function GenerateObjectivesModal({
     [form.startValue, form.endValue, form.operatorSmartCriteria, direction]
   )
 
-  // Avisos no bloqueantes cuando la serie contradice la categoría o el operador elegido
+  // Aviso no bloqueante: la serie contradice la categoría (puede ser intencional)
   const directionWarnings = useMemo(() => {
     const start = Number(form.startValue) || 0
     const end = Number(form.endValue) || 0
@@ -274,20 +284,25 @@ export function GenerateObjectivesModal({
       )
     }
 
-    const operatorDirection = resolveDirectionFromOperator(form.operatorSmartCriteria, valuesDirection)
-    if (operatorDirection !== valuesDirection) {
-      const operatorLabel =
-        OPERATOR_SMART_CRITERIA_OPTIONS.find((o) => o.value === form.operatorSmartCriteria)?.label ??
-        form.operatorSmartCriteria
-      warnings.push(
-        valuesDirection === "decrease"
-          ? `The "${operatorLabel}" operator points to an increase, but the values go from ${start} down to ${end} — the wording will follow the values.`
-          : `The "${operatorLabel}" operator points to a reduction, but the values go from ${start} up to ${end} — the wording will follow the values.`
-      )
-    }
-
     return warnings
-  }, [form.startValue, form.endValue, form.operatorSmartCriteria, direction, categoryName])
+  }, [form.startValue, form.endValue, direction, categoryName])
+
+  // Error bloqueante: un operador contra el sentido de los valores produce objetivos
+  // contradictorios ("reduce … to 30% or more"). "=" no tiene sentido y no choca.
+  const operatorConflict = useMemo(() => {
+    const start = Number(form.startValue) || 0
+    const end = Number(form.endValue) || 0
+    if (start === end) return null
+    const valuesDirection = resolveDirectionFromValues(start, end, direction)
+    const operatorDirection = resolveDirectionFromOperator(form.operatorSmartCriteria, valuesDirection)
+    if (operatorDirection === valuesDirection) return null
+    const operatorLabel =
+      OPERATOR_SMART_CRITERIA_OPTIONS.find((o) => o.value === form.operatorSmartCriteria)?.label ??
+      form.operatorSmartCriteria
+    return valuesDirection === "decrease"
+      ? `The values go from ${start} down to ${end}, a reduction, but "${operatorLabel}" sets a minimum. Use "<" or "<=" so each objective is a ceiling.`
+      : `The values go from ${start} up to ${end}, an increase, but "${operatorLabel}" sets a maximum. Use ">" or ">=" so each objective is a floor.`
+  }, [form.startValue, form.endValue, form.operatorSmartCriteria, direction])
 
   const update = useCallback(
     <K extends keyof GenerateFormState>(field: K, value: GenerateFormState[K]) => {
@@ -411,7 +426,7 @@ export function GenerateObjectivesModal({
         dateLabel = latestBaseline.date
       }
     }
-    return `Latest baseline: ${latestBaseline.value}${periodLabel ? ` per ${periodLabel}` : ""}${dateLabel ? ` · ${dateLabel}` : ""}`
+    return `Latest baseline: ${latestBaseline.label ?? latestBaseline.value}${periodLabel ? ` per ${periodLabel}` : ""}${dateLabel ? ` · ${dateLabel}` : ""}`
   }, [latestBaseline, resolvedPeriodMap])
 
   const percentStepNote = useMemo(() => {
@@ -473,6 +488,7 @@ export function GenerateObjectivesModal({
           direction: effectiveDirection,
           baselineValue: form.startValue,
           unitOfTime,
+          intervalLength,
         },
         criteriaValues
       ),
@@ -486,6 +502,7 @@ export function GenerateObjectivesModal({
       dataCollectionTypeName,
       effectiveDirection,
       unitOfTime,
+      intervalLength,
     ]
   )
 
@@ -497,7 +514,7 @@ export function GenerateObjectivesModal({
   }, [isNumberMode, form.quantity, form.startValue, form.endValue, criteriaValues])
 
   const handleGenerate = useCallback(() => {
-    const errors = validateGenerateForm(form, isPercentType)
+    const errors = validateGenerateForm(form, isPercentType, operatorConflict !== null)
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors)
       return
@@ -521,7 +538,7 @@ export function GenerateObjectivesModal({
 
     onGenerate(generated)
     onClose()
-  }, [form, isPercentType, previewNames, criteriaValues, dataCollectionTypeName, onGenerate, onClose])
+  }, [form, isPercentType, operatorConflict, previewNames, criteriaValues, dataCollectionTypeName, onGenerate, onClose])
 
   // ── Cambios sin guardar ─────────────────────────────────────────────────
   const formSnapshot = useMemo(() => JSON.stringify(form), [form])
@@ -664,6 +681,12 @@ export function GenerateObjectivesModal({
             hasError={!!fieldErrors.periodSmartCriteriaCatalogId}
           />
         </div>
+
+        {operatorConflict && (
+          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3">
+            <p className="text-xs text-red-700 leading-snug">{operatorConflict}</p>
+          </div>
+        )}
 
         {/* Direction warnings */}
         {directionWarnings.length > 0 && (

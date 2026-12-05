@@ -6,6 +6,11 @@ import {
   resolveDirectionFromOperator,
   type ObjectiveDirection,
 } from "@/lib/modules/service-plans/constants/objective-direction"
+import {
+  resolveTimeSamplingProcedure,
+  timeSamplingMethodPhrase,
+  timeSamplingObservationNoun,
+} from "@/lib/modules/data-collection-chart/time-sampling"
 
 /** Frequency and Rate use integer display; all other types use decimals in the template. */
 export function typeUsesIntegerDisplay(typeName: string): boolean {
@@ -111,6 +116,20 @@ export interface GenerateObjectiveNameInput {
   baselineValue?: string
   /** ServicePlanUnitOfTime del item (SECONDS/MINUTES/…), para tipos de duración */
   unitOfTime?: string
+  /** Time sampling: longitud del intervalo del item, para nombrar el procedimiento */
+  intervalLength?: number
+}
+
+/**
+ * Time sampling: qué es el porcentaje y cómo se midió, después del criterio:
+ * "10% or less" → "10% or less of observed intervals (30-second partial interval recording)".
+ * El resto de los tipos no cambia.
+ */
+function timeSamplingQualifier(typeName: string, intervalLength?: number, unitOfTime?: string): string {
+  const procedure = resolveTimeSamplingProcedure(typeName)
+  if (!procedure) return ""
+  const method = timeSamplingMethodPhrase(procedure, intervalLength, unitOfTime)
+  return ` of ${timeSamplingObservationNoun(procedure)} (${method})`
 }
 
 export function objectiveVerbForDirection(direction: ObjectiveDirection | undefined): string {
@@ -152,6 +171,7 @@ function buildObjectiveSentence(input: Omit<GenerateObjectiveNameInput, "index">
     direction,
     baselineValue,
     unitOfTime,
+    intervalLength,
   } = input
 
   const client = clientFirstName?.trim() || "Client"
@@ -161,7 +181,8 @@ function buildObjectiveSentence(input: Omit<GenerateObjectiveNameInput, "index">
 
   const numericValue = Number(valueSmartCriteria)
   const criteriaPhrase = Number.isFinite(numericValue)
-    ? buildCriteriaPhrase(operatorSmartCriteria, numericValue, dataCollectionTypeName, unitOfTime)
+    ? buildCriteriaPhrase(operatorSmartCriteria, numericValue, dataCollectionTypeName, unitOfTime) +
+      timeSamplingQualifier(dataCollectionTypeName, intervalLength, unitOfTime)
     : valueSmartCriteria.trim() || "—"
   const durationValue = valueDuration.trim() || "—"
 

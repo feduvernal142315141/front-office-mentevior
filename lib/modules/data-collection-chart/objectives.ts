@@ -50,14 +50,46 @@ export const OPERATOR_SYMBOLS: Record<string, string> = {
   LTE: "≤",
 }
 
-/** "≤ 43", or null when the objective has no usable criteria */
-export function objectiveCriteriaLabel(objective: ChartObjectiveLike | null): string | null {
+/** "≤ 43" (or "≤ 43%" with a unit), or null when the objective has no usable criteria */
+export function objectiveCriteriaLabel(objective: ChartObjectiveLike | null, unit = ""): string | null {
   const symbol = OPERATOR_SYMBOLS[(objective?.operatorSmartCriteria ?? "").trim().toUpperCase()]
   if (!symbol || objective?.valueSmartCriteria == null) return null
-  return `${symbol} ${objective.valueSmartCriteria}`
+  return `${symbol} ${objective.valueSmartCriteria}${unit}`
 }
 
 export function objectiveStoLabel(objective: ChartObjectiveLike | null): string | null {
   const match = objective?.name?.match(/STO#?(\d+)/i)
   return match ? `STO#${match[1]}` : null
+}
+
+/** Who closed the objective, as backend reports it. null means unknown, never "manual". */
+export type ObjectiveClosedBy = "AUTO" | "MANUAL"
+
+export function parseObjectiveClosedBy(raw: unknown): ObjectiveClosedBy | null {
+  return raw === "AUTO" || raw === "MANUAL" ? raw : null
+}
+
+/** Tooltip of a closed objective's status, or undefined when backend doesn't know who closed it */
+export function objectiveClosedByHint(closedBy?: ObjectiveClosedBy | null): string | undefined {
+  if (closedBy === "AUTO") return "Closed automatically when the mastery criteria were met"
+  if (closedBy === "MANUAL") return "Closed manually"
+  return undefined
+}
+
+/**
+ * Backend flags a closed objective with needsReview when data edited or deleted after closing
+ * no longer meets the criteria (or can't be checked). The objective is not reopened: a clinician
+ * has to review it, so the flag never changes its status.
+ */
+export function objectivesNeedingReview<T extends ChartObjectiveLike & { needsReview?: boolean }>(
+  objectives?: T[] | null,
+): T[] {
+  return (objectives ?? []).filter((o) => o.needsReview === true)
+}
+
+export function needsReviewMessage(objectives: ChartObjectiveLike[]): string | null {
+  if (objectives.length === 0) return null
+  const labels = objectives.map((o, i) => objectiveStoLabel(o) ?? `Objective ${i + 1}`)
+  const plural = objectives.length > 1
+  return `${labels.join(", ")} ${plural ? "need" : "needs"} review: the data changed after ${plural ? "they were" : "it was"} closed and may no longer meet the criteria. ${plural ? "They stay" : "It stays"} closed until a clinician reviews ${plural ? "them" : "it"}.`
 }

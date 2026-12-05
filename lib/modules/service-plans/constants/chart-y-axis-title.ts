@@ -38,16 +38,18 @@ function isCustomTitle(configTitle: string | null | undefined): configTitle is s
  * propio un título distinto de ese.
  *
  * @param unitLabel unidad de tiempo del item ("Seconds", "Minutes"…), si se conoce
+ * @param percentageTitle título propio del porcentaje (Time sampling: "% of intervals")
  */
 export function resolveChartYAxisTitle(
   kind: ChartValueKind,
   configTitle?: string | null,
   unitLabel?: string,
+  percentageTitle?: string,
 ): string {
   if (isCustomTitle(configTitle)) return configTitle.trim()
   switch (kind) {
     case "percentage":
-      return "Percentage (%)"
+      return percentageTitle ?? "Percentage (%)"
     case "duration":
       return unitLabel ? `Values (${unitLabel})` : "Values"
     case "rate":

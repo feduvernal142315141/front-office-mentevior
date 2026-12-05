@@ -6,6 +6,7 @@ import {
 } from "@/lib/modules/service-plans/constants/service-plan-data-collection.enums"
 import { serviceDelete, serviceGet, servicePatch, servicePut } from "@/lib/services/baseService"
 import { getApiErrorMessage } from "@/lib/utils/api-error-message"
+import { parseObjectiveClosedBy } from "@/lib/modules/data-collection-chart/objectives"
 import { parseHypothesizedFunctions } from "@/lib/constants/hypothesized-function"
 import { parseEnvironmentalChanges } from "@/lib/constants/environmental-changes"
 import {
@@ -151,9 +152,11 @@ interface ApiObjective {
   periodSmartCriteriaCatalogId?: string
   valueDuration?: number | string
   periodDurationCatalogId?: string
+  closedBy?: string | null
+  needsReview?: boolean
 }
 
-function normalizeObjectives(raw: unknown): DataCollectionObjectiveData[] {
+export function normalizeObjectives(raw: unknown): DataCollectionObjectiveData[] {
   if (!Array.isArray(raw)) return []
   return raw
     .map((entry): DataCollectionObjectiveData | null => {
@@ -172,12 +175,15 @@ function normalizeObjectives(raw: unknown): DataCollectionObjectiveData[] {
         periodSmartCriteriaCatalogId: asString(o.periodSmartCriteriaCatalogId),
         valueDuration: asOptionalNumber(o.valueDuration) ?? 0,
         periodDurationCatalogId: asString(o.periodDurationCatalogId),
+        closedBy: parseObjectiveClosedBy(o.closedBy),
+        needsReview: o.needsReview === true,
       }
     })
     .filter((o): o is DataCollectionObjectiveData => o !== null)
 }
 
-function toApiObjectives(objectives: DataCollectionObjectiveData[]): ApiObjective[] {
+// closedBy and needsReview are owned by backend: they are read, never sent back
+export function toApiObjectives(objectives: DataCollectionObjectiveData[]): ApiObjective[] {
   return objectives.map((o) => ({
     ...(o.recordId ? { id: o.recordId } : {}),
     name: o.name,

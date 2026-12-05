@@ -124,8 +124,12 @@ export function buildChartModel(input: ChartSeriesInput): ChartModel {
   const isPercentScale = metric.kind === "percentage" || metric.kind === "interval"
   const sameScale =
     isPercentScale || (!!objectivePeriod && OBJECTIVE_PERIOD_INTERVAL[objectivePeriod] === interval)
-  const target = isComparable ? buildTarget(activeObjective, objectivePeriod, columns, xForDate, rangeDays) : null
-  const criteria = objectiveCriteriaLabel(activeObjective)
+  // Percent scales carry the unit in the label: "Target ≤ 10% / week", never a bare "≤ 10"
+  const valueUnit = isPercentScale ? "%" : ""
+  const target = isComparable
+    ? buildTarget(activeObjective, objectivePeriod, columns, xForDate, rangeDays, valueUnit)
+    : null
+  const criteria = objectiveCriteriaLabel(activeObjective, valueUnit)
 
   const rangeKeys = new Set(rangeDays.map(getDateKey))
 
@@ -329,9 +333,10 @@ function buildTarget(
   columns: ChartColumn[],
   xForDate: (iso: string) => number | undefined,
   rangeDays: Date[],
+  valueUnit: string,
 ): ChartTarget | null {
   const value = Number(objective?.valueSmartCriteria)
-  const label = objectiveCriteriaLabel(objective)
+  const label = objectiveCriteriaLabel(objective, valueUnit)
   if (!objective?.startDate || objective.endDate || !label || !Number.isFinite(value) || columns.length === 0) {
     return null
   }

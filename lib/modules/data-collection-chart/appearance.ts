@@ -13,6 +13,7 @@ import {
 } from "@/lib/modules/service-plans/constants/chart.constants"
 import { resolveChartYAxisTitle } from "@/lib/modules/service-plans/constants/chart-y-axis-title"
 import { durationUnitLabel, rateUnitLabel } from "./metric"
+import { resolveTimeSamplingProcedure, timeSamplingAxisTitle } from "./time-sampling"
 import type { ChartMetricKind } from "./types"
 
 const DEFAULT_SERIES_COLOR = "#037ECC"
@@ -66,6 +67,8 @@ export function resolveChartAppearance(
   config: ChartConfig | null | undefined,
   kind: ChartMetricKind,
   unitOfTime?: string | null,
+  /** Data collection type: tells PIR/WIR ("% of intervals") from MTS ("% of sampled moments") */
+  typeName?: string | null,
 ): ChartAppearance {
   const chart = config ?? DEFAULT_CHART_CONFIG
   const total =
@@ -77,6 +80,8 @@ export function resolveChartAppearance(
 
   const titleKind =
     kind === "interval" || kind === "percentage" ? "percentage" : kind === "count" ? "frequency" : kind
+  const procedure = kind === "interval" ? resolveTimeSamplingProcedure(typeName) : null
+  const percentageTitle = procedure ? timeSamplingAxisTitle(procedure) : undefined
   const unitLabel =
     kind === "duration" ? durationUnitLabel(unitOfTime) : kind === "rate" ? rateUnitLabel(unitOfTime) : undefined
 
@@ -101,7 +106,7 @@ export function resolveChartAppearance(
       showGrid: !!config && chart.xAxis?.hideGrid === false,
     },
     yAxis: {
-      title: resolveChartYAxisTitle(titleKind, chart.yAxis?.title, unitLabel),
+      title: resolveChartYAxisTitle(titleKind, chart.yAxis?.title, unitLabel, percentageTitle),
       onRight: chart.yAxis?.position === AxisPositionY.RIGHT,
       showGrid: chart.yAxis?.hideGrid !== true,
       suggestedMin: chart.yAxis?.suggestedMin,

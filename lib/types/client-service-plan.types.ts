@@ -56,6 +56,8 @@ export interface ClientServicePlanItemBaseline {
   /** Origen del porcentaje: MANUAL (escrito por el analista) o INTERVALS (calculado con los intervalos) */
   dailyAveragePercentSource?: "MANUAL" | "INTERVALS" | null
   environmentalChanges?: string
+  /** Provider who recorded the baseline (requested to backend; absent until it ships) */
+  providerName?: string | null
   show: boolean
 }
 
@@ -72,6 +74,10 @@ export interface ClientServicePlanItemObjective {
   periodSmartCriteriaCatalogId: string
   valueDuration: number
   periodDurationCatalogId: string
+  /** Output only, owned by backend: who closed it. null = unknown (not "manual") */
+  closedBy?: "AUTO" | "MANUAL" | null
+  /** Output only: closed objective whose data changed afterwards; it stays closed */
+  needsReview?: boolean
 }
 
 export interface ClientServicePlanItemDataCollection {

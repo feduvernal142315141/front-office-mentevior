@@ -33,12 +33,16 @@ type ObjectiveFieldErrorKey =
 
 type ObjectiveFieldErrors = Partial<Record<ObjectiveFieldErrorKey, boolean>>
 
-function validateObjectiveForm(form: ObjectiveRow): ObjectiveFieldErrors {
+function validateObjectiveForm(form: ObjectiveRow, maxCriteriaValue?: number): ObjectiveFieldErrors {
   const errors: ObjectiveFieldErrors = {}
   if (!form.name.trim()) errors.name = true
   if (!form.startDate) errors.startDate = true
   if (!form.operatorSmartCriteria) errors.operatorSmartCriteria = true
   if (!form.valueSmartCriteria) errors.valueSmartCriteria = true
+  // Percentages live in 0–100: a "150%" criterion can never be met
+  if (maxCriteriaValue !== undefined && Number(form.valueSmartCriteria) > maxCriteriaValue) {
+    errors.valueSmartCriteria = true
+  }
   if (!form.periodSmartCriteriaCatalogId) errors.periodSmartCriteriaCatalogId = true
   // "0 sesiones consecutivas" no es un criterio de dominio válido
   if (!form.valueDuration || Number(form.valueDuration) < 1) errors.valueDuration = true
@@ -60,6 +64,9 @@ export interface ObjectiveRow {
   periodSmartCriteriaCatalogId: string
   valueDuration: string
   periodDurationCatalogId: string
+  /** Read from backend, never sent back */
+  closedBy?: "AUTO" | "MANUAL" | null
+  needsReview?: boolean
 }
 
 export function createEmptyObjective(direction: ObjectiveDirection = "decrease"): ObjectiveRow {
@@ -90,6 +97,8 @@ interface ObjectiveFormModalProps {
   /** Builds the Mastery criteria name from the row values, so the Name field stays live-synced */
   buildAutoName?: (objective: ObjectiveRow) => string
   readOnly?: boolean
+  /** Highest valid criteria value (100 for percentage types); undefined = no limit */
+  maxCriteriaValue?: number
 }
 
 export function ObjectiveFormModal({
@@ -103,6 +112,7 @@ export function ObjectiveFormModal({
   direction,
   buildAutoName,
   readOnly = false,
+  maxCriteriaValue,
 }: ObjectiveFormModalProps) {
   const isEdit = !!objective?.recordId
 
@@ -153,7 +163,7 @@ export function ObjectiveFormModal({
 
   const handleSave = useCallback(() => {
     if (readOnly) return
-    const errors = validateObjectiveForm(form)
+    const errors = validateObjectiveForm(form, maxCriteriaValue)
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors)
       return
@@ -161,7 +171,7 @@ export function ObjectiveFormModal({
     setFieldErrors({})
     onSave(form)
     onClose()
-  }, [form, onSave, onClose, readOnly])
+  }, [form, onSave, onClose, readOnly, maxCriteriaValue])
 
   // ── Cambios sin guardar ─────────────────────────────────────────────────
   const formSnapshot = useMemo(() => JSON.stringify(form), [form])
@@ -270,7 +280,7 @@ export function ObjectiveFormModal({
               disabled={readOnly}
             />
             <FloatingInput
-              label="Value"
+              label={maxCriteriaValue === 100 ? "Value (%)" : "Value"}
               value={form.valueSmartCriteria}
               onChange={(v) => update("valueSmartCriteria", v.replace(/[^0-9.]/g, ""))}
               onBlur={() => {}}
@@ -289,6 +299,9 @@ export function ObjectiveFormModal({
               disabled={readOnly}
             />
           </div>
+          {maxCriteriaValue !== undefined && Number(form.valueSmartCriteria) > maxCriteriaValue && (
+            <p className="text-xs text-red-600 px-1">The value must be between 0 and {maxCriteriaValue}.</p>
+          )}
         </div>
 
         {/* Duration */}

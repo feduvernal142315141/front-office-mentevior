@@ -5,6 +5,15 @@ import { cn } from "@/lib/utils"
 import type { AppointmentNoteCategory } from "@/lib/types/appointment-note.types"
 import { groupItemsByType } from "@/lib/modules/appointment-notes/utils/group-items-by-type"
 import { TREATMENT_NOT_STARTED_MESSAGE } from "@/lib/modules/data-collection-chart/treatment"
+import {
+  DEFAULT_NUMBER_OF_INTERVALS,
+  formatTimeSamplingPercent,
+  isTimeSamplingType,
+} from "@/lib/modules/data-collection-chart/time-sampling"
+import { useCategoryLevelConfig, useItemLevelConfig } from "@/lib/modules/data-collection-chart/use-level-config"
+import { resolveEffectiveSettings, toChartDataSettings } from "@/lib/modules/data-collection-chart/effective-config"
+import type { AppointmentNoteCategoryItem } from "@/lib/types/appointment-note.types"
+import type { DataCollectionConfig } from "@/lib/types/data-collection.types"
 
 interface SessionCategoryCardProps {
   category: AppointmentNoteCategory
@@ -32,6 +41,9 @@ export function SessionCategoryCard({
   onItemFocus,
 }: SessionCategoryCardProps) {
   const groups = groupItemsByType(category.items)
+  // Time sampling items need their number of intervals (category settings, or the item's own)
+  const hasTimeSampling = category.items.some(isTimeSamplingItem)
+  const { config: categoryConfig } = useCategoryLevelConfig(hasTimeSampling ? category.id : undefined)
 
   return (
     <div className="rounded-xl border border-slate-200 bg-slate-50/60 overflow-hidden self-start">
@@ -83,6 +95,17 @@ export function SessionCategoryCard({
                     </p>
                   )}
                   <div className="flex items-center gap-3">
+                    {isTimeSamplingItem(item) ? (
+                      <TimeSamplingValueInput
+                        item={item}
+                        categoryConfig={categoryConfig}
+                        value={currentValue}
+                        hasError={!!hasError}
+                        disabled={!!disabled || isLocked}
+                        onFocus={() => onItemFocus?.(item.id)}
+                        onChange={(value) => onValueChange(item.id, value)}
+                      />
+                    ) : (
                     <div className="flex flex-col gap-1">
                       <div className="flex items-center gap-1.5">
                         <span className="text-[10px] font-semibold uppercase text-slate-400">Value <span className="text-[#037ECC]">*</span></span>
@@ -110,6 +133,7 @@ export function SessionCategoryCard({
                         <span className="text-[10px] font-medium text-red-500">Value is required</span>
                       )}
                     </div>
+                    )}
                     <div className="flex-1 flex items-center gap-1.5 min-w-0">
                       <span className="text-[10px] font-semibold uppercase text-slate-400 shrink-0">Env.</span>
                       <input
@@ -130,6 +154,78 @@ export function SessionCategoryCard({
           </div>
         ))}
       </div>
+    </div>
+  )
+}
+
+function isTimeSamplingItem(item: AppointmentNoteCategoryItem): boolean {
+  return isTimeSamplingType(item.typeEventCatalogName ?? item.type)
+}
+
+/**
+ * Time sampling (PIR/WIR/MTS): the session value is the number of intervals scored "+", not a
+ * percentage. Whole numbers only and never more than the intervals of the session, with the
+ * resulting percentage next to it so a "60" typed as a percentage is caught at once.
+ */
+function TimeSamplingValueInput({
+  item,
+  categoryConfig,
+  value,
+  hasError,
+  disabled,
+  onFocus,
+  onChange,
+}: {
+  item: AppointmentNoteCategoryItem
+  categoryConfig: DataCollectionConfig | null
+  value: number | null
+  hasError: boolean
+  disabled: boolean
+  onFocus: () => void
+  onChange: (value: number | null) => void
+}) {
+  // Same resolution as the chart next to it: the item only overrides when it has its own type
+  const { config: itemConfig } = useItemLevelConfig(item.id)
+  const itemSettings = toChartDataSettings(itemConfig)
+  const settings = resolveEffectiveSettings(
+    itemSettings && { ...itemSettings, type: item.typeEventCatalogId ?? itemSettings.type },
+    toChartDataSettings(categoryConfig),
+  )
+  const intervals =
+    settings.numberOfIntervals && settings.numberOfIntervals > 0 ? settings.numberOfIntervals : DEFAULT_NUMBER_OF_INTERVALS
+  const percent = value != null ? formatTimeSamplingPercent((Math.min(value, intervals) / intervals) * 100) : null
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-1.5">
+        <span className="text-[10px] font-semibold uppercase text-slate-400" title='Number of intervals scored "+" in this session'>
+          Intervals + <span className="text-[#037ECC]">*</span>
+        </span>
+        <input
+          type="text"
+          inputMode="numeric"
+          data-item-value={item.id}
+          disabled={disabled}
+          value={value ?? ""}
+          onFocus={onFocus}
+          onChange={(e) => {
+            const raw = e.target.value.replace(/[^0-9]/g, "")
+            onChange(raw === "" ? null : Math.min(Number(raw), intervals))
+          }}
+          placeholder="—"
+          className={cn(
+            "h-7 w-12 rounded-lg border bg-white text-center text-sm font-semibold tabular-nums text-slate-800 outline-none transition-all disabled:bg-slate-50 disabled:text-slate-400",
+            hasError
+              ? "border-red-400 ring-1 ring-red-200 focus:border-red-500 focus:ring-2 focus:ring-red-200"
+              : "border-slate-200 focus:border-[#037ECC] focus:ring-2 focus:ring-[#037ECC]/15",
+          )}
+        />
+        <span className="text-[11px] font-medium text-slate-500 tabular-nums whitespace-nowrap">
+          of {intervals}
+          {percent && <span className="ml-1 font-semibold text-[#037ECC]">= {percent}</span>}
+        </span>
+      </div>
+      {hasError && <span className="text-[10px] font-medium text-red-500">Value is required</span>}
     </div>
   )
 }

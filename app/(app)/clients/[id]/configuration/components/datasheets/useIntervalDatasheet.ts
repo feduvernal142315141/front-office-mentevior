@@ -1,5 +1,9 @@
 import { useCallback, useMemo, useRef, useState } from "react"
-import { isValidDailyAveragePercent, parseDailyAveragePercent } from "@/lib/utils/daily-average-percent"
+import {
+  dailyAveragePercentFromIntervals,
+  isValidDailyAveragePercent,
+  parseDailyAveragePercent,
+} from "@/lib/utils/daily-average-percent"
 import { addDays, startOfWeek, endOfWeek, startOfMonth, endOfMonth, format, isToday as isTodayFn } from "date-fns"
 import type { ClientServicePlanItemBaseline } from "@/lib/types/client-service-plan.types"
 import type { UpdateBaselineValueEntry } from "@/lib/modules/client-service-plan/services/client-data-collection.service"
@@ -11,8 +15,9 @@ import {
   calculateIntervalPercentage,
   countPositive,
   cycleIntervalValue,
+  intervalDayResult,
 } from "./interval-datasheet.types"
-import { mergeSavedEntries } from "./merge-saved-records"
+import { dateKeyWithin, mergeSavedEntries, mergeSavedSnapshot } from "./merge-saved-records"
 import { isTreatmentDay } from "@/lib/modules/data-collection-chart/treatment"
 import { getDateKey, parseLocalDate } from "./datasheet-utils"
 
@@ -238,7 +243,9 @@ export function useIntervalDatasheet(
   originalDcRef.current = originalDcEntries
 
   // Seed DC records from API; dates outside this load and unsaved edits are left as they are
-  const seedDcRecords = useCallback((records: { dateKey: string; value: number; environmentalChange?: string | null }[]) => {
+  const seedDcRecords = useCallback((records: { dateKey: string; value: number; environmentalChange?: string | null }[], loadedRange?: { startDate: string; endDate: string } | null) => {
+    const inRange = dateKeyWithin(loadedRange)
+    const isLoadedDate = inRange ? (key: string) => inRange(key) && !baselineDateKeys.has(key) : undefined
     const loaded: IntervalWeekEntries = {}
     for (const rec of records) {
       if (baselineDateKeys.has(rec.dateKey)) continue
@@ -256,12 +263,13 @@ export function useIntervalDatasheet(
         current,
         saved,
         loaded,
+        isLoadedDate,
         isSame: (a, b) =>
-          (a ? countPositive(a) : 0) === (b ? countPositive(b) : 0) &&
+          intervalDayResult(a) === intervalDayResult(b) &&
           (a?.environmentalNote ?? "") === (b?.environmentalNote ?? ""),
       }),
     )
-    setOriginalDcEntries((previous) => ({ ...previous, ...loaded }))
+    setOriginalDcEntries((previous) => mergeSavedSnapshot({ saved: previous, loaded, isLoadedDate }))
   }, [numberOfIntervals, baselineDateKeys])
 
   // Dirty detection
@@ -270,9 +278,8 @@ export function useIntervalDatasheet(
       const current = entries[key]
       const original = originalBaselineEntries[key]
       if (!current && !original) continue
-      const currentCount = current ? countPositive(current) : 0
-      const originalCount = original ? countPositive(original) : 0
-      if (currentCount !== originalCount) return true
+      // By result, not by "+": a new baseline day scored all "−" (0 %) is a change too
+      if (intervalDayResult(current) !== intervalDayResult(original)) return true
     }
     return false
   }, [entries, originalBaselineEntries, baselineDateKeys])
@@ -283,9 +290,8 @@ export function useIntervalDatasheet(
       if (baselineDateKeys.has(key)) continue
       const current = entries[key]
       const original = originalDcEntries[key]
-      const currentCount = current ? countPositive(current) : 0
-      const originalCount = original ? countPositive(original) : 0
-      if (currentCount !== originalCount) return true
+      // A day scored all "−" is a 0 % session and must be savable, not "no data"
+      if (intervalDayResult(current) !== intervalDayResult(original)) return true
       if ((current?.environmentalNote ?? "") !== (original?.environmentalNote ?? "")) return true
     }
     return false
@@ -301,7 +307,10 @@ export function useIntervalDatasheet(
       if (!current) continue
       const currentCount = countPositive(current)
       const dayCount = countFor(key)
-      const countChanged = currentCount !== positiveFor(bl, dayCount)
+      // A day without a result that now has scored intervals is new data even at 0 "+"
+      const countChanged = hasBaselineResult(bl)
+        ? currentCount !== positiveFor(bl, dayCount)
+        : intervalDayResult(current) !== null
       // A note edited in the grid is a baseline change too, even when the value stays the same
       const note = current.environmentalNote ?? ""
       const noteChanged = note !== (bl.environmentalChanges ?? "")
@@ -309,16 +318,22 @@ export function useIntervalDatasheet(
       // Día con Daily Average % manual y sin conteo: /values exige `value` y un null limpiaría el
       // porcentaje, así que la nota no se envía por aquí. Pendiente de contrato con backend.
       if (!countChanged && bl.value == null && isValidDailyAveragePercent(bl.dailyAveragePercent)) continue
-      // Al cambiar los "+" no se envía porcentaje: backend lo recalcula con los intervalos (origen INTERVALS)
+      // Al cambiar los "+" se envía también el % que representan (respuesta backend 1.7). Backend lo
+      // valida contra el `suggestedNumberOfRecordings` del baseline y rechaza con 422 si no coincide:
+      // sin ese número propio no se envía y backend lo recalcula al cambiar `value`.
+      const ownIntervals = baselineCountByDate.get(key)
+      const recalculatedPercent =
+        countChanged && ownIntervals !== undefined ? dailyAveragePercentFromIntervals(currentCount, ownIntervals) : null
       changed.push({
         id: bl.id,
         // Día sin registrar que sólo cambió de nota: null no registra un cero
         value: !countChanged && bl.value == null ? null : currentCount,
+        ...(recalculatedPercent !== null ? { dailyAveragePercent: recalculatedPercent } : {}),
         environmentalChanges: note.trim() || null,
       })
     }
     return changed
-  }, [entries, baselines, countFor, positiveFor])
+  }, [entries, baselines, countFor, positiveFor, hasBaselineResult, baselineCountByDate])
 
   const getChangedDcDateKeys = useCallback(() => {
     const changed: string[] = []
@@ -327,10 +342,8 @@ export function useIntervalDatasheet(
       if (baselineDateKeys.has(key)) continue
       const current = entries[key]
       const original = originalDcEntries[key]
-      const currentCount = current ? countPositive(current) : 0
-      const originalCount = original ? countPositive(original) : 0
       const noteChanged = (current?.environmentalNote ?? "") !== (original?.environmentalNote ?? "")
-      if (currentCount !== originalCount || noteChanged) changed.push(key)
+      if (intervalDayResult(current) !== intervalDayResult(original) || noteChanged) changed.push(key)
     }
     return changed
   }, [entries, originalDcEntries, baselineDateKeys])

@@ -20,7 +20,7 @@ import {
   getDateKey,
   parseLocalDate,
 } from "./frequency-datasheet.types"
-import { mergeSavedEntries } from "./merge-saved-records"
+import { dateKeyWithin, mergeSavedEntries, mergeSavedSnapshot } from "./merge-saved-records"
 import type { ClientServicePlanItemBaseline } from "@/lib/types/client-service-plan.types"
 import { isTreatmentDay } from "@/lib/modules/data-collection-chart/treatment"
 import type { UpdateBaselineValueEntry } from "@/lib/modules/client-service-plan/services/client-data-collection.service"
@@ -420,7 +420,9 @@ export function useFrequencyDatasheet(
   originalDcRef.current = originalDcEntries
 
   /** Seed the loaded DC records; dates outside this load and unsaved edits are left as they are */
-  const seedDcRecords = useCallback((dcDateValues: { dateKey: string; value: number; environmentalChange?: string | null }[]) => {
+  const seedDcRecords = useCallback((dcDateValues: { dateKey: string; value: number; environmentalChange?: string | null }[], loadedRange?: { startDate: string; endDate: string } | null) => {
+    const inRange = dateKeyWithin(loadedRange)
+    const isLoadedDate = inRange ? (key: string) => inRange(key) && !baselineDateKeys.has(key) : undefined
     const loaded: WeekEntries = {}
     for (const { dateKey, value, environmentalChange } of dcDateValues) {
       if (baselineDateKeys.has(dateKey)) continue
@@ -436,12 +438,13 @@ export function useFrequencyDatasheet(
         current,
         saved,
         loaded,
+        isLoadedDate,
         isSame: (a, b) =>
           (a?.occurrences ?? 0) === (b?.occurrences ?? 0) &&
           (a?.environmentalNote ?? "") === (b?.environmentalNote ?? ""),
       }),
     )
-    setOriginalDcEntries((previous) => ({ ...previous, ...loaded }))
+    setOriginalDcEntries((previous) => mergeSavedSnapshot({ saved: previous, loaded, isLoadedDate }))
   }, [baselineDateKeys])
 
   const hasDcChanges = useMemo(() => {

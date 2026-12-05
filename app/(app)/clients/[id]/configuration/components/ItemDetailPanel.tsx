@@ -360,6 +360,8 @@ export function ItemDetailPanel({
             periodSmartCriteriaCatalogId: o.periodSmartCriteriaCatalogId,
             valueDuration: String(o.valueDuration),
             periodDurationCatalogId: o.periodDurationCatalogId,
+            closedBy: o.closedBy,
+            needsReview: o.needsReview,
           }))
         )
       } else {
@@ -665,6 +667,27 @@ export function ItemDetailPanel({
     if (invalidTimeSampling) {
       setBaselinesError(true)
       toast.error("Interval length and Suggested number of recordings are required in each baseline")
+      return
+    }
+    // A day saved with a value but without its own interval setup (recorded before the item used
+    // Time Sampling, or a legacy row): its value can't be checked against N, and backend won't
+    // let a day with a result take a new setup. The only way out is to add that day again.
+    const dayWithoutSetup = timeSampling
+      ? baselines.find(
+          (b) =>
+            b.date &&
+            b.recordId &&
+            (b.value ?? "").trim() !== "" &&
+            !(b.loadedIntervalLength ?? "").trim() &&
+            !(b.loadedSuggestedNumberOfRecordings ?? "").trim() &&
+            (Number(b.value) > suggestedFor(b) || isTimeSamplingConfigPending(b))
+        )
+      : undefined
+    if (dayWithoutSetup) {
+      setBaselinesError(true)
+      toast.error(`The ${dayWithoutSetup.date} baseline has no interval setup of its own`, {
+        description: `It was saved with a value of ${dayWithoutSetup.value} but without its own intervals, so it can't be checked against ${suggestedFor(dayWithoutSetup)} intervals or take a new setup. Delete that baseline and add it again with its Daily Average %.`,
+      })
       return
     }
     if (recordedConfigChanged) {
@@ -1362,6 +1385,8 @@ export function ItemDetailPanel({
           categoryCatalogId={categoryCatalogId}
           categoryName={categoryName}
           unitOfTime={watchedUnitOfTime}
+          intervalLength={watchedIntervalLength ?? undefined}
+          numberOfIntervals={watchedSuggestedRecordings ?? undefined}
           baselines={baselinesWithItemUnit}
           externalTitle
           hideButtons

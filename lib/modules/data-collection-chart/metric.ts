@@ -4,8 +4,7 @@ import { hasNormalizedBaselineValue, plottedBaselineValue } from "@/lib/utils/ba
 import { parseDailyAveragePercent } from "@/lib/utils/daily-average-percent"
 import type { ClientServicePlanItemBaseline } from "@/lib/types/client-service-plan.types"
 import type { ChartMetric, ChartMetricKind } from "./types"
-
-export const DEFAULT_NUMBER_OF_INTERVALS = 10
+import { DEFAULT_NUMBER_OF_INTERVALS } from "./time-sampling"
 
 export interface ChartMetricOptions {
   typeName?: string | null

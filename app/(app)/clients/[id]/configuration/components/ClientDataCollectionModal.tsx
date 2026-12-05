@@ -272,6 +272,8 @@ export function ClientDataCollectionModal({
             periodSmartCriteriaCatalogId: o.periodSmartCriteriaCatalogId,
             valueDuration: String(o.valueDuration),
             periodDurationCatalogId: o.periodDurationCatalogId,
+            closedBy: o.closedBy,
+            needsReview: o.needsReview,
           }))
         )
       } else if (mode === "item" && clientServicePlanCategoryItemId) {
@@ -305,6 +307,8 @@ export function ClientDataCollectionModal({
               periodSmartCriteriaCatalogId: o.periodSmartCriteriaCatalogId,
               valueDuration: String(o.valueDuration),
               periodDurationCatalogId: o.periodDurationCatalogId,
+              closedBy: o.closedBy,
+              needsReview: o.needsReview,
             }))
           )
         } else {
@@ -382,6 +386,7 @@ export function ClientDataCollectionModal({
   const watchedCumulative = watch("cumulative")
   const watchedIntervalLength = watch("intervalLength")
   const watchedUnitOfTime = watch("unitOfTime")
+  const watchedRecordings = watch("suggestedNumberOfRecordings")
 
   const resolvedType = useMemo(() => {
     const item = typeItemsMap.get(watchedType)
@@ -973,6 +978,8 @@ export function ClientDataCollectionModal({
                 categoryCatalogId={categoryCatalogId}
                 categoryName={categoryName}
                 unitOfTime={watchedUnitOfTime}
+                intervalLength={watchedIntervalLength ?? undefined}
+                numberOfIntervals={watchedRecordings ?? undefined}
                 baselines={baselines}
                 objetiveType={objetiveType}
                 onObjetiveTypeChange={setObjetiveType}

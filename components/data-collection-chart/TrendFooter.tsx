@@ -8,11 +8,14 @@ export function TrendFooter({
   trend,
   evaluation,
   objectiveLabel,
+  valueSuffix = "",
   compact = false,
 }: {
   trend: TrendInfo | null
   evaluation: ObjectiveEvaluation | null
   objectiveLabel: string | null
+  /** Unit of the evaluated value ("%" for percentages) */
+  valueSuffix?: string
   compact?: boolean
 }) {
   if (!trend && !evaluation) return null
@@ -31,7 +34,7 @@ export function TrendFooter({
           <span className="text-xs font-semibold text-slate-500">{objectiveLabel}</span>
         </div>
       )}
-      {evaluation && <EvaluationBadge evaluation={evaluation} />}
+      {evaluation && <EvaluationBadge evaluation={evaluation} valueSuffix={valueSuffix} />}
     </div>
   )
 }
@@ -62,7 +65,7 @@ function TrendSummary({ trend }: { trend: TrendInfo }) {
   )
 }
 
-function EvaluationBadge({ evaluation }: { evaluation: ObjectiveEvaluation }) {
+function EvaluationBadge({ evaluation, valueSuffix }: { evaluation: ObjectiveEvaluation; valueSuffix: string }) {
   const base = "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
 
   if (evaluation.status === "pending") {
@@ -76,17 +79,37 @@ function EvaluationBadge({ evaluation }: { evaluation: ObjectiveEvaluation }) {
     )
   }
 
+  if (evaluation.status === "no-data") {
+    const last = evaluation.lastWithData
+    return (
+      <span
+        className={cn(base, "border-amber-200 bg-amber-50 text-amber-700")}
+        title={
+          `No records in the latest finished ${evaluation.period}. A finished ${evaluation.period} without data does not meet the criterion and breaks the mastery streak.` +
+          (last
+            ? ` Last ${evaluation.period} with data: ${last.value}${valueSuffix} (${last.periodLabel}), ${last.met ? "within" : "outside"} criterion.`
+            : "")
+        }
+      >
+        Last {evaluation.period}: no data
+        <span className="font-semibold tabular-nums">({evaluation.periodLabel})</span>
+      </span>
+    )
+  }
+
+  // Only the latest period is judged here: "Met" read as if the objective were mastered, which
+  // needs the consecutive periods of the criteria. Mastery is decided by the objective status.
   return (
     <span
       className={cn(
         base,
         evaluation.met ? "border-emerald-200 bg-emerald-50 text-emerald-600" : "border-rose-200 bg-rose-50 text-rose-600",
       )}
-      title={`Latest complete ${evaluation.period} in the selected range`}
+      title={`Latest complete ${evaluation.period} in the selected range. It does not mean the objective is mastered: mastery needs the consecutive periods of its criteria.`}
     >
-      {evaluation.met ? "Met" : "Not met"}
+      Last {evaluation.period}: {evaluation.met ? "within criterion" : "outside criterion"}
       <span className="font-semibold tabular-nums">
-        ({evaluation.value} · {evaluation.periodLabel})
+        ({evaluation.value}{valueSuffix} · {evaluation.periodLabel})
       </span>
     </span>
   )

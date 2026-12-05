@@ -22,6 +22,21 @@ export function isValidDailyAveragePercent(raw: string | number | null | undefin
 }
 
 /**
+ * Daily Average % que corresponde a los "+" de un día: positivos × 100 ÷ intervalos del día, con
+ * hasta 2 decimales y punto. Siempre cumple el contrato (0–100, máximo 6 caracteres).
+ * Null si el día no tiene intervalos.
+ *
+ * Backend (respuesta 2026-12-04, 1.7) valida con `value × 100 / suggestedNumberOfRecordings`
+ * redondeado a 2 decimales HALF_UP y rechaza con 422 si no coincide. `positives × 10000 / intervals`
+ * es exacto en los empates (x.5), así que `Math.round` redondea igual que HALF_UP.
+ */
+export function dailyAveragePercentFromIntervals(positives: number, intervals: number): string | null {
+  if (!Number.isFinite(positives) || !Number.isFinite(intervals) || intervals <= 0) return null
+  const count = Math.min(Math.max(Math.round(positives), 0), intervals)
+  return String(Math.round((count * 10000) / intervals) / 100)
+}
+
+/**
  * Limita la entrada mientras se escribe: hasta 3 cifras enteras, un separador (coma o punto),
  * hasta 2 decimales y 6 caracteres. Nunca produce un texto que el contrato rechace por formato.
  */

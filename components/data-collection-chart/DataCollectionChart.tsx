@@ -146,6 +146,7 @@ export function DataCollectionChart({
           trend={model.trend}
           evaluation={model.evaluation}
           objectiveLabel={model.objectiveLabel}
+          valueSuffix={metric.valueSuffix === "%" ? "%" : ""}
           compact={compact}
         />
       </div>
