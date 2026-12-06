@@ -4,7 +4,7 @@ import {
   ServicePlanUnitOfTime,
   ServicePlanValueType,
 } from "@/lib/modules/service-plans/constants/service-plan-data-collection.enums"
-import { serviceDelete, serviceGet, servicePatch, servicePut } from "@/lib/services/baseService"
+import { serviceDelete, serviceGet, servicePatch, servicePostSilent, servicePut } from "@/lib/services/baseService"
 import { getApiErrorMessage } from "@/lib/utils/api-error-message"
 import { parseObjectiveClosedBy } from "@/lib/modules/data-collection-chart/objectives"
 import { parseHypothesizedFunctions } from "@/lib/constants/hypothesized-function"
@@ -871,6 +871,23 @@ export async function deleteClientItemObjective(objectiveId: string): Promise<vo
   )
   if (!response || (response.status !== 200 && response.status !== 201 && response.status !== 204)) {
     throw new Error(getApiErrorMessage(response?.data, "Failed to delete objective"))
+  }
+}
+
+// --- Objective review ---
+
+/**
+ * POST /client-service-plan-category-item-objetive/{id}/review
+ * A clinician confirms a closed objective flagged `needsReview` stays closed.
+ * Requires the `clinical_review` permission (403 otherwise).
+ */
+export async function reviewItemObjective(objectiveId: string, justification: string): Promise<void> {
+  const response = await servicePostSilent<{ decision: "KEEP_CLOSED"; justification: string }, unknown>(
+    `/client-service-plan-category-item-objetive/${encodeURIComponent(objectiveId)}/review`,
+    { decision: "KEEP_CLOSED", justification },
+  )
+  if (!response || (response.status !== 200 && response.status !== 201 && response.status !== 204)) {
+    throw new Error(getApiErrorMessage(response?.data, "Failed to mark the objective as reviewed"))
   }
 }
 

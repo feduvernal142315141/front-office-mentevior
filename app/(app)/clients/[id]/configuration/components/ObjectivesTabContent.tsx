@@ -19,6 +19,7 @@ import {
 import {
   deleteClientCategoryObjective,
   deleteClientItemObjective,
+  reviewItemObjective,
 } from "@/lib/modules/client-service-plan/services/client-data-collection.service"
 
 import {
@@ -27,6 +28,7 @@ import {
 } from "./ObjectiveFormModal"
 import type { BaselineRow } from "./BaselinesTabContent"
 import { GenerateObjectivesModal } from "./GenerateObjectivesModal"
+import { ReviewObjectiveModal } from "./ReviewObjectiveModal"
 import {
   buildGeneratedObjectiveName,
   buildMasteryObjectiveName,
@@ -193,6 +195,9 @@ export function ObjectivesTabContent({
     resolveCriteriaUnitKind(dataCollectionTypeName ?? "") === "percent" ? 100 : undefined
   const { canCreate, canEdit, canDelete } = useModulePermissions(PermissionModule.CLIENT_SERVICE_PLAN)
   const actionsDisabled = disableActions || !canEdit
+  // Closing a flagged objective's review is a clinical decision, separate from editing the plan
+  const { canView: canReview } = useModulePermissions(PermissionModule.CLINICAL_REVIEW)
+  const [reviewingObjective, setReviewingObjective] = useState<ObjectiveRow | null>(null)
 
   const [formOpen, setFormOpen] = useState(false)
   const isMobile = useIsMobile()
@@ -211,8 +216,8 @@ export function ObjectivesTabContent({
 
   // Notify parent when any modal opens/closes
   useEffect(() => {
-    onModalChange?.(formOpen || generateOpen || bulkEditOpen)
-  }, [formOpen, generateOpen, bulkEditOpen, onModalChange])
+    onModalChange?.(formOpen || generateOpen || bulkEditOpen || reviewingObjective !== null)
+  }, [formOpen, generateOpen, bulkEditOpen, reviewingObjective, onModalChange])
   const [editingObjective, setEditingObjective] = useState<ObjectiveRow | null>(null)
 
   const handleAdd = useCallback(() => {
@@ -549,6 +554,19 @@ export function ObjectivesTabContent({
                           Needs review
                         </Badge>
                       )}
+                      {obj.needsReview && mode === "item" && canReview && obj.recordId && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setReviewingObjective(obj)
+                          }}
+                          onKeyDown={(e) => e.stopPropagation()}
+                          className="text-[11px] font-medium text-blue-600 underline-offset-2 hover:underline whitespace-nowrap"
+                        >
+                          Mark as reviewed
+                        </button>
+                      )}
                     </div>
                     <div className="flex justify-center pt-0.5">
                       {canDelete && (
@@ -647,6 +665,20 @@ export function ObjectivesTabContent({
         unitOfTime={unitOfTime}
         intervalLength={intervalLength}
         latestBaseline={latestBaseline}
+      />
+
+      <ReviewObjectiveModal
+        isOpen={reviewingObjective !== null}
+        objectiveName={decodeHtmlEntities(reviewingObjective?.name ?? "")}
+        onClose={() => setReviewingObjective(null)}
+        onConfirm={async (justification) => {
+          const target = reviewingObjective
+          if (!target?.recordId) return
+          await reviewItemObjective(target.recordId, justification)
+          onChange(objectives.map((o) => (o.localId === target.localId ? { ...o, needsReview: false } : o)))
+          setReviewingObjective(null)
+          toast.success("Objective marked as reviewed")
+        }}
       />
 
       <GenerateObjectivesModal

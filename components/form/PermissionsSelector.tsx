@@ -26,6 +26,7 @@ const CORE_MODULES = visibleRows([
   { key: PermissionModule.USERS_PROVIDERS, label: "Users" },
   { key: PermissionModule.CLIENTS, label: "Clients" },
   { key: PermissionModule.CLIENT_SERVICE_PLAN, label: "Client Service Plan" },
+  { key: PermissionModule.CLINICAL_REVIEW, label: "Clinical Review" },
   { key: PermissionModule.SCHEDULE, label: "Schedules" },
   { key: PermissionModule.SESSION_NOTE, label: "Session Note" },
   { key: PermissionModule.CLINICAL_MONTHLY, label: "Clinical Monthly" },

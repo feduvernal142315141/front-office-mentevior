@@ -180,6 +180,11 @@ function snapshotRows<T extends { localId: string }>(rows: T[]): string {
   return JSON.stringify(rows.map(({ localId: _id, ...rest }) => rest))
 }
 
+/** Objectives: closedBy / needsReview are backend-owned (a review is saved on its own), not unsaved edits */
+function snapshotObjectiveRows(rows: ObjectiveRow[]): string {
+  return snapshotRows(rows.map(({ closedBy: _c, needsReview: _n, ...rest }) => rest))
+}
+
 /**
  * Los multi-selects guardan una lista, así que el dirty-check compara contenido y
  * no referencia. Ordenada: reordenar la selección no es un cambio para el backend,
@@ -429,7 +434,7 @@ export function ItemDetailPanel({
 
     reset(values)
     baselinesSnapshotRef.current = snapshotRows(baselinesRef.current)
-    objectivesSnapshotRef.current = snapshotRows(objectivesRef.current)
+    objectivesSnapshotRef.current = snapshotObjectiveRows(objectivesRef.current)
     teachingProceduresSnapshotRef.current = snapshotSelection(teachingProceduresRef.current)
     hypothesizedFunctionsSnapshotRef.current = snapshotSelection(hypothesizedFunctionsRef.current)
     envChangesSnapshotRef.current = JSON.stringify(envChangesRef.current)
@@ -444,7 +449,7 @@ export function ItemDetailPanel({
         if (cancelled) return
         reset(getValues())
         baselinesSnapshotRef.current = snapshotRows(baselinesRef.current)
-        objectivesSnapshotRef.current = snapshotRows(objectivesRef.current)
+        objectivesSnapshotRef.current = snapshotObjectiveRows(objectivesRef.current)
         teachingProceduresSnapshotRef.current = snapshotSelection(teachingProceduresRef.current)
         hypothesizedFunctionsSnapshotRef.current = snapshotSelection(hypothesizedFunctionsRef.current)
         envChangesSnapshotRef.current = JSON.stringify(envChangesRef.current)
@@ -475,7 +480,7 @@ export function ItemDetailPanel({
 
   const hasObjectiveChanges = useMemo(() => {
     if (!initialized) return false
-    return snapshotRows(objectives) !== objectivesSnapshotRef.current
+    return snapshotObjectiveRows(objectives) !== objectivesSnapshotRef.current
   }, [objectives, initialized])
 
   const hasTeachingProcedureChanges =
@@ -826,7 +831,7 @@ export function ItemDetailPanel({
         }))
       )
       baselinesSnapshotRef.current = snapshotRows(baselines)
-      objectivesSnapshotRef.current = snapshotRows(objectives)
+      objectivesSnapshotRef.current = snapshotObjectiveRows(objectives)
       teachingProceduresSnapshotRef.current = snapshotSelection(teachingProcedures)
       hypothesizedFunctionsSnapshotRef.current = snapshotSelection(hypothesizedFunctions)
       envChangesSnapshotRef.current = JSON.stringify(envChanges)
