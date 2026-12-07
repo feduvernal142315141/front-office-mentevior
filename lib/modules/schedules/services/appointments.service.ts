@@ -1,4 +1,4 @@
-import { serviceGet, servicePost, servicePut, serviceDelete, servicePatch } from "@/lib/services/baseService"
+import { serviceGet, servicePost, serviceDelete, servicePatch, servicePutSilent, serviceGetSilent } from "@/lib/services/baseService"
 import { getApiErrorMessage } from "@/lib/utils/api-error-message"
 import { getClientAddressById } from "@/lib/modules/client-addresses/services/client-addresses.service"
 import { getClientById } from "@/lib/modules/clients/services/clients.service"
@@ -9,6 +9,7 @@ import type {
   DuplicateAppointmentApiPayload,
   AppointmentStatus,
 } from "@/lib/types/appointment.types"
+import type { AppointmentEditContext } from "../utils/appointment-edit-rules"
 import type { Client } from "@/lib/types/client.types"
 import type { PaginatedResponse } from "@/lib/types/response.types"
 import { fromApiAppointment } from "@/lib/modules/schedules/utils/appointment-api.mapper"
@@ -212,18 +213,29 @@ export async function duplicateAppointment(payload: DuplicateAppointmentApiPaylo
   throw new Error("Invalid response from appointment duplicate")
 }
 
-/**
- * Update an existing appointment via PUT /appointment.
- */
+export class AppointmentEditConfirmationRequired extends Error {}
+
+export async function getAppointmentEditContext(id: string): Promise<AppointmentEditContext> {
+  const response = await serviceGetSilent<AppointmentEditContext>(`/appointment/${id}/edit-context`)
+  if (response?.status !== 200 || !response.data) {
+    throw new Error(getApiErrorMessage(response?.data, "No se pudo verificar si esta cita se puede editar"))
+  }
+  return response.data as unknown as AppointmentEditContext
+}
+
+/** Update an existing appointment via PUT /appointment. */
 export async function updateAppointmentApi(
   payload: AppointmentApiPayload & { id: string },
 ): Promise<string> {
-  const response = await servicePut<AppointmentApiPayload & { id: string }, string>(
+  const response = await servicePutSilent<AppointmentApiPayload & { id: string }, string>(
     "/appointment",
     payload,
   )
 
-  if (response.status !== 200 && response.status !== 201) {
+  if (response?.status === 409 && (response.data as unknown as { details?: string })?.details === "APPOINTMENT_EDIT_CONFIRMATION_REQUIRED") {
+    throw new AppointmentEditConfirmationRequired(getApiErrorMessage(response.data, "Confirma nuevamente los registros que se eliminarán"))
+  }
+  if (response?.status !== 200 && response?.status !== 201) {
     throw new Error(getApiErrorMessage(response?.data, "Failed to update appointment"))
   }
 

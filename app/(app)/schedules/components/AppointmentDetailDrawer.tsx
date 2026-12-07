@@ -274,8 +274,7 @@ export function AppointmentDetailDrawer({
           )}
 
           {/* Edit button */}
-          {appointment.cantEdit !== false &&
-            (canChangeStatus || appointment.status === "Completed") && (
+          {appointment.cantEdit !== false && (
             <Button
               variant="secondary"
               onClick={handleEdit}

@@ -56,6 +56,9 @@ export function AppointmentModal({
 
   const {
     formData,
+    editBlocked,
+    editContextError,
+    isCheckingEdit,
     updateField,
     updateSupervisionField,
     errors,
@@ -105,11 +108,7 @@ export function AppointmentModal({
     onSuccess: onSaved ?? onClose,
   })
 
-  const isLockedStatus = isEditing && (
-    appointment?.status === "Completed" ||
-    appointment?.status === "Cancelled" ||
-    appointment?.status === "NoShow"
-  )
+  const isLockedStatus = editBlocked
 
   const canSaveSession = isEditing ? canEdit : canCreate
 
@@ -126,7 +125,8 @@ export function AppointmentModal({
       contentClassName="sm:!overflow-visible"
     >
       {/* Body */}
-      <form onSubmit={handleSubmit} className="px-7 py-6 space-y-5">
+      <form onSubmit={handleSubmit} className="px-7 py-6">
+        <fieldset disabled={isLockedStatus || isCheckingEdit || isSubmitting} className="space-y-5 min-w-0">
 
         {/* Event Type — segmented control (hidden in new session mode) */}
         {!isNewSessionMode && (
@@ -380,6 +380,7 @@ export function AppointmentModal({
                       dropdownPosition="bottom"
                       disabled={supervisionBillingCodesLoading}
                     />
+                    <FieldError message={errors.supervisionBillingCodeId} />
                   </div>
                 </div>
               </div>
@@ -387,13 +388,14 @@ export function AppointmentModal({
           </div>
         )}
 
+        </fieldset>
       </form>
 
       {/* Footer */}
       <div className="border-t border-slate-200/80 bg-white/70 px-7 py-4 rounded-b-2xl space-y-2">
         {isLockedStatus && (
           <p className="text-xs font-medium text-amber-600 text-right">
-            This appointment cannot be edited because it is {appointment?.status === "NoShow" ? "No Show" : appointment?.status}.
+            {editContextError || "Verificando si la cita se puede editar…"}
           </p>
         )}
         {missingRequiredPriorAuth && !isLockedStatus && (
@@ -412,6 +414,8 @@ export function AppointmentModal({
             disabled={
               !canSaveSession ||
               isLockedStatus ||
+              isCheckingEdit ||
+              isSubmitting ||
               isValidatingMain ||
               pendingValidation ||
               !!validationError

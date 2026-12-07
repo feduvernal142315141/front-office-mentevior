@@ -7,6 +7,7 @@ import {
   createAppointment as createAppointmentService,
   duplicateAppointment as duplicateAppointmentService,
   updateAppointmentApi,
+  AppointmentEditConfirmationRequired,
   deleteAppointmentService,
 } from "../services/appointments.service"
 
@@ -58,6 +59,7 @@ export function useAppointmentMutations(): UseAppointmentMutationsReturn {
       toast.success("Appointment updated successfully")
       return id
     } catch (err) {
+      if (err instanceof AppointmentEditConfirmationRequired) throw err
       const message = err instanceof Error ? err.message : "Failed to update appointment"
       toast.error(message)
       return null

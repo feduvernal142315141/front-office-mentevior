@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import type { Appointment, AppointmentFormData, EventType } from "@/lib/types/appointment.types"
+import { getAppointmentEditContext, AppointmentEditConfirmationRequired } from "@/lib/modules/schedules/services/appointments.service"
+import { APPOINTMENT_NOTE_LOCKED_MESSAGE, clinicalChangeKey, clinicalChangeMessage, hasClinicalRecords, resetForClient, type AppointmentEditContext } from "@/lib/modules/schedules/utils/appointment-edit-rules"
 import { useAppointments } from "@/lib/store/appointments.store"
 import { useAppointmentMutations } from "@/lib/modules/schedules/hooks/use-appointment-mutations"
 import { useApprovedBillingCodes } from "@/lib/modules/schedules/hooks/use-approved-billing-codes"
@@ -100,7 +102,46 @@ export function useAppointmentForm({
   const skipDependentResetsRef = useRef(0)
   const mainValidateKey = useRef("")
 
+  const [editContext, setEditContext] = useState<AppointmentEditContext | null>(null)
+  const [editContextError, setEditContextError] = useState<string | null>(null)
+  const [isCheckingEdit, setIsCheckingEdit] = useState(false)
+  const confirmedChange = useRef<{ key: string; token: string } | null>(null)
+  const editSession = useRef(0)
   const isEditing = !!appointment
+  const editBlocked = isEditing && (!editContext || editContext.locked || !!editContextError)
+
+  const confirmClinicalChange = useCallback(async (next: AppointmentFormData, force = false): Promise<boolean> => {
+    if (!appointment) return true
+    const session = editSession.current
+    try {
+      const context = await getAppointmentEditContext(appointment.id)
+      if (session !== editSession.current) return false
+      setEditContext(context)
+      setEditContextError(null)
+      if (context.locked) {
+        setEditContextError(APPOINTMENT_NOTE_LOCKED_MESSAGE)
+        return false
+      }
+      const key = clinicalChangeKey(appointment, next)
+      if (!key || !hasClinicalRecords(context)) {
+        confirmedChange.current = null
+        return true
+      }
+      if (!force && confirmedChange.current?.key === key && confirmedChange.current.token === context.confirmationToken) return true
+      const confirmed = await new Promise<boolean>((resolve) => alert.confirm({
+        title: "Confirmar cambio de cita",
+        description: clinicalChangeMessage(context, next.clientId !== appointment.clientId, appointment.billingCodeName || "actual"),
+        confirmText: "Continuar", cancelText: "Cancelar",
+        onConfirm: () => { resolve(true) }, onCancel: () => { resolve(false) },
+      }))
+      if (!confirmed || session !== editSession.current) return false
+      confirmedChange.current = { key, token: context.confirmationToken }
+      return true
+    } catch (error) {
+      if (session === editSession.current) setEditContextError(error instanceof Error ? error.message : "No se pudo verificar la cita")
+      return false
+    }
+  }, [appointment, alert.confirm])
   const isNewSessionMode = !!parentAppointment && !appointment
   const providerId = user?.id ?? rbtId
 
@@ -136,7 +177,7 @@ export function useAppointmentForm({
   // ─── Effective provider (assign-to-other override) ───
   const effectiveProviderId = (isAdmin && assignToOther && selectedProviderId)
     ? selectedProviderId
-    : providerId
+    : (isEditing && !isAdmin && formData.clientId === appointment?.clientId ? appointment.rbtId : providerId)
 
   const billingCodeType = eventTypeToBillingCodeType(formData.eventType)
   const {
@@ -252,12 +293,15 @@ export function useAppointmentForm({
 
   const billingCodeOptions = useMemo(() => {
     const options = mainBillingCodes.map((bc) => ({ value: bc.id, label: bc.label }))
+    if (isEditing && formData.clientId === appointment?.clientId && formData.billingCodeId === appointment.billingCodeId && appointment.billingCodeId && !options.some((item) => item.value === appointment.billingCodeId)) {
+      options.unshift({ value: appointment.billingCodeId, label: appointment.billingCodeName || "Current billing code" })
+    }
     // In "Add New Session" mode, only show 97155 codes
     if (isNewSessionMode) {
       return options.filter((opt) => /\b97155\b/.test(opt.label))
     }
     return options
-  }, [mainBillingCodes, isNewSessionMode])
+  }, [mainBillingCodes, isNewSessionMode, isEditing, formData.clientId, formData.billingCodeId, appointment])
 
   const clientOptions = useMemo(
     () => clients.map((c) => ({ value: c.id, label: c.fullName })),
@@ -265,57 +309,41 @@ export function useAppointmentForm({
   )
 
   const updateField = useCallback(
-    <K extends keyof AppointmentFormData>(field: K, value: AppointmentFormData[K]) => {
-      setFormData((prev) => {
-        // Skip no-op updates to avoid resetting derived state
-        if (prev[field] === value) return prev
-
-        const next = { ...prev, [field]: value }
-        if (field === "clientId") {
-          next.placeOfServiceAddressId = ""
-          next.billingCodeId = ""
-          next.priorAuthorizationId = ""
-          next.approvedPriorAuthorizationBillingCodeId = ""
-          next.validatedUnits = null
-          next.addSupervision = false
-          next.supervision = createEmptySupervisionForm()
-          setSelectedProviderId("")
+    async <K extends keyof AppointmentFormData>(field: K, value: AppointmentFormData[K]) => {
+      if (editBlocked || isCheckingEdit || formData[field] === value) return
+      let next = { ...formData, [field]: value }
+      if (field === "clientId") {
+        next = isEditing ? resetForClient(String(value)) : {
+          ...next, placeOfServiceAddressId: "", billingCodeId: "", priorAuthorizationId: "",
+          approvedPriorAuthorizationBillingCodeId: "", validatedUnits: null,
+          addSupervision: false, supervision: createEmptySupervisionForm(),
         }
-        if (
-          field === "startTime" ||
-          field === "endTime" ||
-          field === "date" ||
-          field === "billingCodeId"
-        ) {
-          next.priorAuthorizationId = ""
-          next.approvedPriorAuthorizationBillingCodeId = ""
-          next.validatedUnits = null
-        }
-        // Reset supervision when billing code changes
-        if (field === "billingCodeId") {
-          next.addSupervision = false
-          next.supervision = createEmptySupervisionForm()
-        }
-        return next
-      })
-      setErrors((prev) => {
-        const next = { ...prev }
-        delete next[field as string]
-        if (field === "startTime" || field === "endTime" || field === "date") {
-          delete next.timeRange
-        }
-        return next
-      })
-      if (field === "startTime" || field === "endTime" || field === "date" || field === "billingCodeId") {
-        setValidationError(null)
-        mainValidateKey.current = ""
+      }
+      if (field === "clientId" || field === "billingCodeId") {
+        setIsCheckingEdit(true)
+        const allowed = await confirmClinicalChange(next)
+        setIsCheckingEdit(false)
+        if (!allowed) return
       }
       if (field === "clientId") {
-        setValidationError(null)
-        mainValidateKey.current = ""
+        if (isEditing) setAssignToOther(isAdmin)
+        setSelectedProviderId("")
       }
+      if (["startTime", "endTime", "date", "billingCodeId", "eventType"].includes(field)) {
+        next.priorAuthorizationId = ""
+        next.approvedPriorAuthorizationBillingCodeId = ""
+        next.validatedUnits = null
+      }
+      if (field === "billingCodeId" && !canHaveInlineSupervision(mainBillingCodes.find((code) => code.id === value)?.label ?? "")) {
+        next.addSupervision = false
+        next.supervision = createEmptySupervisionForm()
+      }
+      setFormData(next)
+      setErrors({})
+      setValidationError(null)
+      mainValidateKey.current = ""
     },
-    [],
+    [editBlocked, isCheckingEdit, formData, confirmClinicalChange, isAdmin, isEditing, mainBillingCodes],
   )
 
   const updateSupervisionField = useCallback(
@@ -323,6 +351,7 @@ export function useAppointmentForm({
       field: K,
       value: AppointmentFormData["supervision"][K],
     ) => {
+      if (editBlocked || isCheckingEdit) return
       setFormData((prev) => ({
         ...prev,
         supervision: { ...prev.supervision, [field]: value },
@@ -338,7 +367,7 @@ export function useAppointmentForm({
         return next
       })
     },
-    [],
+    [editBlocked, isCheckingEdit],
   )
 
   const isSupervisionConfigured = useMemo(() => {
@@ -349,17 +378,34 @@ export function useAppointmentForm({
   // ─── Effects ───
 
   useEffect(() => {
+    const session = ++editSession.current
+    confirmedChange.current = null
+    setEditContext(null)
+    setEditContextError(null)
+    setIsCheckingEdit(false)
+    if (!open || !appointment) return
+    setIsCheckingEdit(true)
+    void getAppointmentEditContext(appointment.id).then((context) => {
+      if (session !== editSession.current) return
+      setEditContext(context)
+      if (context.locked) setEditContextError(APPOINTMENT_NOTE_LOCKED_MESSAGE)
+    }).catch((error) => {
+      if (session === editSession.current) setEditContextError(error instanceof Error ? error.message : "No se pudo verificar la cita")
+    }).finally(() => {
+      if (session === editSession.current) setIsCheckingEdit(false)
+    })
+    return () => { editSession.current++ }
+  }, [open, appointment?.id])
+
+  useEffect(() => {
     if (appointment) {
       const data = appointmentToFormData(appointment)
       skipDependentResetsRef.current = 2
       setFormData(data)
-      if (data.validatedUnits != null) {
-        mainValidateKey.current = buildMainValidateKey(data)
-      } else {
-        mainValidateKey.current = ""
-      }
+      // Revalidate the original allocation too: available units may have changed since opening the calendar.
+      mainValidateKey.current = ""
       // If appointment provider differs from logged-in user, activate assign-to-other
-      if (isAdmin && appointment.rbtId && appointment.rbtId !== providerId) {
+      if (appointment.rbtId && appointment.rbtId !== providerId) {
         setAssignToOther(true)
         setSelectedProviderId(appointment.rbtId)
       } else {
@@ -431,10 +477,11 @@ export function useAppointmentForm({
   }, [isEditing, formData.clientId, formData.placeOfServiceAddressId])
 
   useEffect(() => {
+    if (isEditing) return
     if (!addressesLoading && addresses.length === 1 && !formData.placeOfServiceAddressId) {
       setFormData((prev) => ({ ...prev, placeOfServiceAddressId: addresses[0].id }))
     }
-  }, [addresses, addressesLoading, formData.placeOfServiceAddressId])
+  }, [addresses, addressesLoading, formData.placeOfServiceAddressId, isEditing])
 
   useEffect(() => {
     if (!activePriorAuth || mainBillingCodes.length === 0) {
@@ -451,7 +498,7 @@ export function useAppointmentForm({
   }, [activePriorAuth, mainBillingCodes.length])
 
   useEffect(() => {
-    if (mainBillingCodesLoading || mainBillingCodesError) return
+    if (isEditing || mainBillingCodesLoading || mainBillingCodesError) return
     if (formData.billingCodeId && !billingCodeOptions.some((option) => option.value === formData.billingCodeId)) {
       updateField("billingCodeId", "")
       return
@@ -459,7 +506,7 @@ export function useAppointmentForm({
     if (billingCodeOptions.length === 1 && !formData.billingCodeId) {
       setFormData((prev) => ({ ...prev, billingCodeId: billingCodeOptions[0].value }))
     }
-  }, [billingCodeOptions, mainBillingCodesLoading, mainBillingCodesError, formData.billingCodeId, updateField])
+  }, [billingCodeOptions, mainBillingCodesLoading, mainBillingCodesError, formData.billingCodeId, updateField, isEditing])
 
   // Reset billing code on event type change
   useEffect(() => {
@@ -526,7 +573,7 @@ export function useAppointmentForm({
     if (mainBillingCodesLoading) return
     const { clientId, billingCodeId, startTime, endTime, date, eventType } = formData
     if (!clientId || !billingCodeId || !startTime || !endTime || !date) return
-    if (!mainBillingCodes.some((code) => code.id === billingCodeId)) return
+    if (!isEditing && !mainBillingCodes.some((code) => code.id === billingCodeId)) return
 
     const key = buildMainValidateKey({ clientId, billingCodeId, startTime, endTime, date, eventType })
     if (key === mainValidateKey.current) return
@@ -664,6 +711,7 @@ export function useAppointmentForm({
     // Supervision validation (only when switch is on and BC allows it)
     if (formData.addSupervision && showSupervisionSwitch) {
       if (!formData.supervision.providerId) newErrors.supervisionRbtId = "Select a provider"
+      if (!formData.supervision.billingCodeId) newErrors.supervisionBillingCodeId = "Select a billing code"
     }
 
     setErrors(newErrors)
@@ -674,7 +722,12 @@ export function useAppointmentForm({
     async (e: React.FormEvent) => {
       e.preventDefault()
 
+      if (editBlocked || isCheckingEdit || mutations.isLoading || isValidatingMain) return
       if (!validateForm()) return
+      setIsCheckingEdit(true)
+      const allowed = await confirmClinicalChange(formData)
+      setIsCheckingEdit(false)
+      if (!allowed) return
 
       const startsAt = new Date(`${formData.date}T${formData.startTime}`).toISOString()
       const endsAt = new Date(`${formData.date}T${formData.endTime}`).toISOString()
@@ -697,12 +750,14 @@ export function useAppointmentForm({
           ...(isEditing && appointment?.supervision?.id
             ? { id: appointment.supervision.id }
             : {}),
-          timeInit: toApiTime(formData.startTime),
-          timeEnd: toApiTime(formData.endTime),
-          date: formData.date,
+          timeInit: toApiTime(appointment?.supervision ? formData.supervision.startTime : formData.startTime),
+          timeEnd: toApiTime(appointment?.supervision ? formData.supervision.endTime : formData.endTime),
+          date: appointment?.supervision ? formData.supervision.date : formData.date,
           billingCodeId: formData.supervision.billingCodeId,
           supervisionBillingCodeId: formData.supervision.billingCodeId,
-          units,
+          units: appointment?.supervision
+            ? calculateBillableUnits(calculateDurationMinutes(formData.supervision.startTime, formData.supervision.endTime))
+            : units,
           providerId: formData.supervision.providerId,
         }
       }
@@ -710,7 +765,21 @@ export function useAppointmentForm({
       let appointmentId: string | null = null
 
       if (isEditing && appointment) {
-        appointmentId = await mutations.update({ ...apiPayload, id: appointment.id })
+        try {
+          appointmentId = await mutations.update({
+            ...apiPayload, id: appointment.id,
+            removeSupervision: !!appointment.supervision && !formData.addSupervision,
+            clinicalDataConfirmationToken: confirmedChange.current?.token,
+          })
+        } catch (error) {
+          if (!(error instanceof AppointmentEditConfirmationRequired)) throw error
+          confirmedChange.current = null
+          setIsCheckingEdit(true)
+          await confirmClinicalChange(formData, true)
+          setIsCheckingEdit(false)
+          // The user reviews the renewed confirmation and explicitly saves again.
+          return
+        }
       } else {
         appointmentId = await mutations.create(apiPayload)
       }
@@ -731,6 +800,10 @@ export function useAppointmentForm({
       alert,
       onSuccess,
       showSupervisionSwitch,
+      editBlocked,
+      isCheckingEdit,
+      isValidatingMain,
+      confirmClinicalChange,
     ],
   )
 
@@ -763,6 +836,9 @@ export function useAppointmentForm({
 
   return {
     formData,
+    editBlocked,
+    editContextError,
+    isCheckingEdit,
     updateField,
     updateSupervisionField,
     errors,

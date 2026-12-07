@@ -156,6 +156,8 @@ export interface AppointmentApiPayload {
   priorAuthorizationId: string
   parentAppointmentId?: string | null
   sourceAppointmentId?: string | null
+  clinicalDataConfirmationToken?: string
+  removeSupervision?: boolean
   supervision?: SupervisionRequestPayload
 }
 
