@@ -34,6 +34,8 @@ export function usePayerCatalogSearch({
   const [totalCount, setTotalCount] = useState(0)
   const [isLoading, setIsLoading] = useState(false)
   const [isUnsupported, setIsUnsupported] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [hasSearched, setHasSearched] = useState(false)
   const requestIdRef = useRef(0)
 
   // Se recalcula en cada render para reflejar lo aprendido en peticiones anteriores.
@@ -44,16 +46,18 @@ export function usePayerCatalogSearch({
   }, [knownUnsupported])
 
   useEffect(() => {
+    const requestId = ++requestIdRef.current
+    setHasSearched(false)
+    setError(null)
+    setItems([])
+    setTotalCount(0)
+
     if (!enabled || !clearingHouseId || !searchText.trim() || knownUnsupported) {
-      requestIdRef.current += 1
-      setItems([])
-      setTotalCount(0)
       setIsLoading(false)
       return
     }
 
     const timeoutId = window.setTimeout(async () => {
-      const requestId = ++requestIdRef.current
       setIsLoading(true)
       try {
         const result = await getPayersService().searchPayerCatalog(clearingHouseId, {
@@ -69,6 +73,7 @@ export function usePayerCatalogSearch({
           setIsUnsupported(true)
           setItems([])
           setTotalCount(0)
+          setHasSearched(true)
           return
         }
 
@@ -76,10 +81,13 @@ export function usePayerCatalogSearch({
         setIsUnsupported(false)
         setItems(result.items)
         setTotalCount(result.totalCount)
-      } catch {
+        setHasSearched(true)
+      } catch (searchError) {
         if (requestIdRef.current !== requestId) return
         setItems([])
         setTotalCount(0)
+        setError(searchError instanceof Error ? searchError.message : "Failed to search the payer catalog")
+        setHasSearched(true)
       } finally {
         if (requestIdRef.current === requestId) {
           setIsLoading(false)
@@ -90,5 +98,5 @@ export function usePayerCatalogSearch({
     return () => window.clearTimeout(timeoutId)
   }, [clearingHouseId, searchText, payerState, enabled, knownUnsupported])
 
-  return { items, totalCount, isLoading, isUnsupported }
+  return { items, totalCount, isLoading, isUnsupported, error, hasSearched }
 }

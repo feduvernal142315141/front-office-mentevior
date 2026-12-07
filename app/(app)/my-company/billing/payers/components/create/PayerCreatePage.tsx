@@ -59,12 +59,16 @@ export function PayerCreatePage({ source, initialCatalogId, initialName }: Payer
   const router = useRouter()
   const { hydrated } = useAuth()
   const { canCreatePayers } = usePayersPermissionFallback()
-  const { create, isLoading } = useCreatePayer()
+  const { create, isLoading, error: createError } = useCreatePayer()
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const {
     privateInsurances,
     clearingHouses,
     isLoading: isLoadingCatalogs,
   } = usePayerCatalogs()
+  const claimMdClearingHouse = clearingHouses.find(
+    (house) => house.name.replace(/[\s.]/g, "").toLowerCase() === "claimmd",
+  )
   const [selectedCatalogId, setSelectedCatalogId] = useState(initialCatalogId ?? "")
   /** User removed catalog logo preview — avoid re-showing from existingLogoUrl */
   const [catalogLogoDismissed, setCatalogLogoDismissed] = useState(false)
@@ -105,6 +109,13 @@ export function PayerCreatePage({ source, initialCatalogId, initialName }: Payer
     },
     mode: "onBlur",
   })
+
+  useEffect(() => {
+    if (claimMdClearingHouse) {
+      form.setValue("planTypeId", claimMdClearingHouse.id, { shouldValidate: true })
+    }
+  }, [claimMdClearingHouse, form])
+
   const { fields: planFields, prepend: prependPlan, remove: removePlan } = useFieldArray({
     control: form.control,
     name: "payerPlans",
@@ -187,6 +198,7 @@ export function PayerCreatePage({ source, initialCatalogId, initialName }: Payer
     setCatalogLogoDismissed(false)
     if (catalogItem) {
       form.setValue("name", catalogItem.name, { shouldValidate: true })
+      form.setValue("externalId", "", { shouldValidate: true })
       form.setValue("logo", catalogItem.logoUrl?.trim() ?? "", { shouldValidate: true })
       form.clearErrors("logo")
     }
@@ -264,8 +276,10 @@ export function PayerCreatePage({ source, initialCatalogId, initialName }: Payer
 
   const savePayer = form.handleSubmit(
     async (data) => {
+      setSubmitError(null)
       const missingPlans = planFields.filter((field) => (planRates[field.id] ?? []).length === 0)
       if (missingPlans.length > 0) {
+        setSubmitError("Add at least one rate to every insurance plan before creating the payer.")
         setRatesErrorByPlan((prev) => {
           const next = { ...prev }
           for (const field of planFields) {
@@ -311,6 +325,7 @@ export function PayerCreatePage({ source, initialCatalogId, initialName }: Payer
       const created = await create({
         name: data.name.trim(),
         source,
+        ...(isCatalogSource && selectedCatalogId && { sourceReferenceId: selectedCatalogId }),
         logo: data.logo ?? "",
         phone: normalizePhone(data.phone),
         email: data.email,
@@ -321,6 +336,7 @@ export function PayerCreatePage({ source, initialCatalogId, initialName }: Payer
         city: data.city ?? "",
         stateId: data.stateId ?? "",
         zipCode: data.zipCode,
+        clearingHouseId: data.planTypeId,
         description: data.description ?? "",
         ...(payerPlans.length > 0 && { payerPlans }),
       })
@@ -330,11 +346,21 @@ export function PayerCreatePage({ source, initialCatalogId, initialName }: Payer
       router.push("/my-company/billing/payers")
     },
     (errors) => {
+      setGeneralExpanded(true)
+      const firstErrorKey = Object.keys(errors)[0]
+      const firstError = firstErrorKey ? errors[firstErrorKey as keyof PayerFullFormValues] : undefined
+      setSubmitError(
+        firstErrorKey === "planTypeId"
+          ? "Claim.MD could not be selected from the clearing house catalog. Please reload and try again."
+          : (firstError as { message?: string } | undefined)?.message ??
+            "Some required information is missing or invalid. Review the highlighted fields.",
+      )
       scrollToFirstError(errors)
     },
   )
 
   const handleSubmitForm = (e: FormEvent) => {
+    setSubmitError(null)
     savePayer(e)
   }
 
@@ -378,6 +404,11 @@ export function PayerCreatePage({ source, initialCatalogId, initialName }: Payer
         </div>
 
         <form onSubmit={handleSubmitForm}>
+          {(submitError || createError) && (
+            <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              {submitError ?? createError}
+            </div>
+          )}
           <Card variant="elevated" padding="lg">
             {isCatalogDataPending ? (
               <div className="space-y-6">
@@ -423,6 +454,11 @@ export function PayerCreatePage({ source, initialCatalogId, initialName }: Payer
                       required
                       searchable
                     />
+                    {!selectedCatalogId && (
+                      <p role="status" className="mt-2 text-sm text-slate-500">
+                        Select an insurance to continue.
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -503,11 +539,18 @@ export function PayerCreatePage({ source, initialCatalogId, initialName }: Payer
             cancelText="Back"
             submitText="Create payer"
             disabled={
+              isLoadingCatalogs ||
+              !claimMdClearingHouse ||
               isCatalogDataPending ||
               !nameValue?.trim() ||
               (isCatalogSource && !selectedCatalogId)
             }
           />
+          {!isLoadingCatalogs && !claimMdClearingHouse && (
+            <p className="mt-2 text-right text-sm text-red-600">
+              Claim.MD is missing from the clearing house catalog, so the payer cannot be submitted.
+            </p>
+          )}
         </form>
 
         <RateModal

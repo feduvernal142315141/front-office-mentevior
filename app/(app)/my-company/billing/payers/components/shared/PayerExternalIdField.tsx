@@ -73,7 +73,7 @@ export function PayerExternalIdField({
   const autoFilledForRef = useRef<string>("")
   const isEmpty = !value.trim()
   const canSearch = Boolean(clearingHouseId && searchText.trim() && !disabled)
-  const { items, isLoading, isUnsupported } = usePayerCatalogSearch({
+  const { items, isLoading, isUnsupported, error: searchError, hasSearched } = usePayerCatalogSearch({
     clearingHouseId,
     searchText,
     payerState,
@@ -107,7 +107,7 @@ export function PayerExternalIdField({
   // que sugiere que el ID no existe cuando lo que pasa es que no se puede buscar.
   const showUnsupported = open && isUnsupported && Boolean(clearingHouseId)
   const showEmpty =
-    open && canSearch && !isUnsupported && !isLoading && items.length === 0 && Boolean(searchText.trim())
+    open && canSearch && hasSearched && !searchError && !isUnsupported && !isLoading && items.length === 0 && Boolean(searchText.trim())
   const showHint = open && !clearingHouseId
   const showNeedName = open && Boolean(clearingHouseId) && !searchText.trim()
 
@@ -202,6 +202,11 @@ export function PayerExternalIdField({
           {showEmpty && (
             <div className="px-4 py-3 text-sm text-slate-500">No matching payer IDs found</div>
           )}
+          {open && searchError && (
+            <div role="alert" className="px-4 py-3 text-sm text-red-600">
+              Could not search the Claim.MD catalog: {searchError}
+            </div>
+          )}
           {showList && (
             <div className="max-h-[min(300px,45vh)] overflow-y-auto overscroll-contain py-2">
               <p className="px-4 pb-2 text-xs text-slate-400">
@@ -246,6 +251,19 @@ export function PayerExternalIdField({
         </div>
       )}
       {lockedReason && <p className="mt-2 text-xs text-slate-500">{lockedReason}</p>}
+      {!disabled && !open && canSearch && (isLoading || isUnsupported || searchError || (isEmpty && hasSearched && items.length === 0)) && (
+        <p role={searchError ? "alert" : "status"} className={cn("mt-2 text-sm", searchError ? "text-red-600" : "text-slate-500")}>
+          {searchError
+            ? `Could not search the Claim.MD catalog: ${searchError}`
+            : isLoading
+              ? "Searching the Claim.MD catalog…"
+              : isUnsupported
+                ? "Claim.MD payer catalog is unavailable. Enter the Payer ID manually."
+                : isEmpty && items.length === 0
+                  ? "No catalog match was found. Enter the Payer ID manually or check the payer name."
+                  : null}
+        </p>
+      )}
       {!disabled && errorMessage && (
         <p className="text-sm text-red-600 mt-2">{errorMessage}</p>
       )}

@@ -160,6 +160,7 @@ export interface PayerRatePayload {
 export interface CreatePayerDto {
   name: string
   source: string
+  sourceReferenceId?: string
   logo: string
   phone: string
   email: string
@@ -170,6 +171,7 @@ export interface CreatePayerDto {
   city: string
   stateId: string
   zipCode: string
+  clearingHouseId?: string
   description: string
   payerPlans?: PayerPlanPayload[]
 }
