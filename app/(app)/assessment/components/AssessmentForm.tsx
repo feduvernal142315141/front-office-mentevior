@@ -323,9 +323,9 @@ export function AssessmentForm({
             if (result) {
               await refetchAssessment()
               toast.success("Assessment locked")
-            } else {
-              toast.error("Failed to lock assessment")
             }
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Failed to lock assessment")
           } finally {
             setIsChangingStatus(false)
           }

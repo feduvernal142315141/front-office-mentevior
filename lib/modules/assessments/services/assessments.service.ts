@@ -160,18 +160,17 @@ export function getAssessmentPdfUrl(
  * Permanently lock an active assessment (`Active → Lock`).
  * PATCH /assessments/lock
  */
-export async function lockAssessment(assessmentId: string): Promise<string | null> {
-  try {
-    const response = await servicePatch<{ assessmentId: string }, string>(
-      `${BASE_URL}/lock`,
-      { assessmentId },
-    )
-    if (response.status !== 200) return null
-    const data = response.data as unknown
-    return typeof data === "string" && data.trim() ? data.trim() : assessmentId
-  } catch {
-    return null
+export async function lockAssessment(assessmentId: string): Promise<string> {
+  const response = await servicePatch<{ assessmentId: string }, string>(
+    `${BASE_URL}/lock`,
+    { assessmentId },
+  )
+  if (response.status !== 200) {
+    const data = response.data as { message?: string } | undefined
+    throw new Error(data?.message || "Failed to lock assessment")
   }
+  const data = response.data as unknown
+  return typeof data === "string" && data.trim() ? data.trim() : assessmentId
 }
 
 /** El backend responde el UUID pelado; algunos entornos lo envuelven (patrón clinical-monthly) */

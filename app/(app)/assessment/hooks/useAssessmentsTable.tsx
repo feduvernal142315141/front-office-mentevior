@@ -10,19 +10,17 @@ import { usePermission } from "@/lib/hooks/use-permission"
 import { PermissionModule } from "@/lib/utils/permissions-new"
 import type { AssessmentListItem } from "@/lib/types/assessment.types"
 import { useAssessments } from "@/lib/modules/assessments/hooks/use-assessments"
-import { deleteAssessment, getAssessmentById, lockAssessment } from "@/lib/modules/assessments/services/assessments.service"
+import { deleteAssessment, lockAssessment } from "@/lib/modules/assessments/services/assessments.service"
 import { useClientsByLoggedUser } from "@/lib/modules/clients/hooks/use-clients-by-logged-user"
 import { buildFilters, type FilterRule } from "@/lib/utils/query-filters"
 import { FilterOperator } from "@/lib/models/filterOperator"
 import { cn } from "@/lib/utils"
-import { ASSESSMENT_STATUS_BADGE, deriveAssessmentStatusInfo } from "./useAssessmentStatus"
+import { ASSESSMENT_STATUS_BADGE } from "./useAssessmentStatus"
 import { AuditActionButton } from "@/components/custom/AuditActionButton"
 import { useAuditModalState } from "@/lib/modules/audit/hooks/use-audit-modal-state"
 
 import { useAlert } from "@/lib/contexts/alert-context"
-import { ASSESSMENT_LOCK_CONFIRMATION, ASSESSMENT_LOCK_SIGNATURE_ERROR, hasAssessmentLockSignatures } from "@/lib/modules/assessments/utils/assessment-lock"
-import { formDataFromAssessment, mergeAssessmentCategories, validateAssessmentForm } from "./useAssessmentForm"
-import { getAssessmentDataByClient } from "@/lib/modules/assessments/services/client-category-items.service"
+import { ASSESSMENT_LOCK_CONFIRMATION } from "@/lib/modules/assessments/utils/assessment-lock"
 
 function assessmentLabel(item: AssessmentListItem) {
   return item.assessmentType === "RE_ASSESSMENT" ? "Reassessment" : "Assessment"
@@ -154,35 +152,12 @@ export function useAssessmentsTable() {
       lockInProgress.current = false
       setLockingId(null)
     }
-    const validateForLock = async () => {
-      const detail = await getAssessmentById(item.id)
-      if (!detail) throw new Error("Assessment not found")
-      if (!deriveAssessmentStatusInfo(detail.status, canBlock, detail.notCanEdit).canLock) {
-        throw new Error("This assessment cannot be locked")
-      }
-      if (!hasAssessmentLockSignatures(detail)) throw new Error(ASSESSMENT_LOCK_SIGNATURE_ERROR)
-      const draft = await getAssessmentDataByClient(detail.clientId, detail.assessmentType)
-      const categories = mergeAssessmentCategories(draft.categories, detail.categories)
-      const functions = Object.fromEntries(categories.flatMap(category =>
-        category.items.map(entry => [entry.id, entry.hypothesizedFunctions]),
-      ))
-      const errors = validateAssessmentForm(
-        formDataFromAssessment(detail),
-        categories.some(category => category.items.length > 0),
-        functions,
-      )
-      if (Object.keys(errors).length) {
-        throw new Error(`Complete the required information in the assessment form before locking. ${Object.values(errors)[0]}`)
-      }
-    }
     try {
       alert.confirm({
         ...ASSESSMENT_LOCK_CONFIRMATION,
         onCancel: finish,
         onConfirm: async () => {
           try {
-            // Fetch and validate only after the user confirms the permanent lock.
-            await validateForLock()
             const result = await lockAssessment(item.id)
             if (!result) throw new Error("Failed to lock assessment")
             toast.success("Assessment locked")
