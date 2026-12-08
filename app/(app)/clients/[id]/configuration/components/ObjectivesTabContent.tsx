@@ -12,7 +12,7 @@ import { Button } from "@/components/custom/Button"
 import { DeleteConfirmModal } from "@/components/custom/DeleteConfirmModal"
 import { Badge } from "@/components/ui/badge"
 import {
-  OPERATOR_SMART_CRITERIA_OPTIONS,
+  OPERATOR_SMART_CRITERIA_PHRASE,
   type ObjectiveStatus,
   type ObjetiveType,
 } from "@/lib/types/data-collection.types"
@@ -33,7 +33,9 @@ import {
   buildGeneratedObjectiveName,
   buildMasteryObjectiveName,
   extractBaselineFromName,
+  periodUnitForCount,
   resolveCriteriaUnitKind,
+  singularPeriodUnit,
 } from "./generate-objective-name"
 import { baselinePercent, isTimeSamplingType } from "@/lib/modules/data-collection-chart/time-sampling"
 import { parseDailyAveragePercent } from "@/lib/utils/daily-average-percent"
@@ -186,6 +188,7 @@ export function ObjectivesTabContent({
     return {
       value: last.value,
       label: percent !== null ? `${Math.round(percent * 100) / 100}%` : undefined,
+      percent: percent ?? undefined,
       date: last.date,
       periodCatalogId: last.periodCatalogId,
     }
@@ -324,25 +327,18 @@ export function ObjectivesTabContent({
 
   const getSmartCriteriaSummary = useCallback(
     (obj: ObjectiveRow): string => {
-      const opLabel = OPERATOR_SMART_CRITERIA_OPTIONS.find(
-        (o) => o.value === obj.operatorSmartCriteria
-      )?.label ?? obj.operatorSmartCriteria
-      const OPERATOR_PHRASE: Record<string, string> = {
-        ">": "greater than", ">=": "greater or equal to", "=": "equal to",
-        "<": "less than", "<=": "less or equal to",
-      }
-      const op = OPERATOR_PHRASE[opLabel] ?? opLabel
+      const op = OPERATOR_SMART_CRITERIA_PHRASE[obj.operatorSmartCriteria] ?? obj.operatorSmartCriteria
+      const unit = resolveCriteriaUnitKind(dataCollectionTypeName ?? "") === "percent" ? "%" : ""
       const period = periodMap.get(obj.periodSmartCriteriaCatalogId) ?? ""
       const durPeriod = periodMap.get(obj.periodDurationCatalogId) ?? ""
-      const durNum = Number(obj.valueDuration)
-      const pluralDur = durNum !== 1 ? `${durPeriod.toLowerCase()}s` : durPeriod.toLowerCase()
+      const pluralDur = periodUnitForCount(durPeriod, Number(obj.valueDuration))
       const parts: string[] = []
-      if (op && obj.valueSmartCriteria) parts.push(`${op} ${obj.valueSmartCriteria}`)
-      if (period) parts.push(`per ${period.toLowerCase()}`)
+      if (op && obj.valueSmartCriteria) parts.push(`${op} ${obj.valueSmartCriteria}${unit}`)
+      if (period) parts.push(`per ${singularPeriodUnit(period)}`)
       if (obj.valueDuration && durPeriod) parts.push(`for ${obj.valueDuration} ${pluralDur}`)
       return parts.length > 0 ? parts.join(" ") + "." : ""
     },
-    [periodMap]
+    [periodMap, dataCollectionTypeName]
   )
 
   const showStartDate = useMemo(

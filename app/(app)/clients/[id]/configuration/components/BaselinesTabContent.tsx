@@ -93,7 +93,13 @@ interface BaselinesTabContentProps {
    * Suggested number of recordings (en lugar de Value y Period). Estos son los valores por
    * defecto de las filas nuevas (los del Type).
    */
-  timeSampling?: { intervalLength: number; unitOfTime: string; suggestedNumberOfRecordings: number }
+  timeSampling?: {
+    intervalLength: number
+    unitOfTime: string
+    suggestedNumberOfRecordings: number
+    /** Field names of the procedure ("Sample every" / "Moments per session" for MTS) */
+    labels?: { intervalLength: string; recordings: string }
+  }
 }
 
 export function BaselinesTabContent({
@@ -206,7 +212,7 @@ export function BaselinesTabContent({
                   <>
                     <div className="flex-1 min-w-0">
                       <FloatingNumberStepper
-                        label="Interval length"
+                        label={timeSampling.labels?.intervalLength ?? "Interval length"}
                         value={Number(row.intervalLength) || timeSampling.intervalLength}
                         onChange={(v) => handleUpdate(row.localId, "intervalLength", String(v))}
                         min={1}
@@ -227,7 +233,7 @@ export function BaselinesTabContent({
                     </div>
                     <div className="col-span-2 flex-1 min-w-0 sm:col-span-1">
                       <FloatingInput
-                        label="Suggested number of recordings"
+                        label={timeSampling.labels?.recordings ?? "Suggested number of recordings"}
                         value={row.suggestedNumberOfRecordings ?? String(timeSampling.suggestedNumberOfRecordings)}
                         onChange={(v) => handleUpdate(row.localId, "suggestedNumberOfRecordings", v.replace(/[^0-9]/g, ""))}
                         onBlur={() => {}}

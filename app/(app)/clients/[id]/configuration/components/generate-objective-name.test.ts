@@ -48,3 +48,23 @@ describe("objective sentence", () => {
     )
   })
 })
+
+describe("period wording", () => {
+  it("a period the catalog names in plural reads as one unit", () => {
+    expect(
+      buildGeneratedObjectiveName({
+        ...base,
+        index: 1,
+        dataCollectionTypeName: "Whole Interval",
+        periodMap: new Map([["w", "Days"]]),
+        valueDuration: "2",
+      }),
+    ).toBe(
+      "STO#1: Alex will reduce disruptive behavior from a baseline of 40% to 10% or less of observed intervals " +
+        "(30-second whole interval recording) per day for 2 consecutive days.",
+    )
+    expect(buildGeneratedObjectiveName({ ...base, index: 1, dataCollectionTypeName: "Frequency", periodMap: new Map([["w", "Days"]]), valueDuration: "1" })).toBe(
+      "STO#1: Alex will reduce disruptive behavior from a baseline of 40 to 10 occurrences or fewer per day for 1 consecutive day.",
+    )
+  })
+})

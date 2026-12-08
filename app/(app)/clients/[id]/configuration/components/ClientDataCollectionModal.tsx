@@ -88,6 +88,7 @@ import type {
   DataCollectionType,
   ObjetiveType,
 } from "@/lib/types/data-collection.types"
+import { timeSamplingFieldLabels } from "@/lib/modules/data-collection-chart/time-sampling"
 
 // ---------------------------------------------------------------------------
 
@@ -853,7 +854,7 @@ export function ClientDataCollectionModal({
                 control={control}
                 render={({ field }) => (
                   <FloatingNumberStepper
-                    label="Interval length"
+                    label={timeSamplingFieldLabels(resolvedType.name).intervalLength}
                     value={field.value ?? 30}
                     onChange={field.onChange}
                     min={1}
@@ -890,7 +891,7 @@ export function ClientDataCollectionModal({
               control={control}
               render={({ field }) => (
                 <FloatingInput
-                  label="Suggested number of recordings"
+                  label={timeSamplingFieldLabels(resolvedType.name).recordings}
                   value={String(field.value ?? "")}
                   onChange={(v) => field.onChange(v === "" ? undefined : Number(v))}
                   onBlur={field.onBlur}

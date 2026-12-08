@@ -136,8 +136,23 @@ export function objectiveVerbForDirection(direction: ObjectiveDirection | undefi
   return direction === "increase" ? "increase" : "reduce"
 }
 
+/**
+ * The period catalog names some periods in plural ("Days") and others in singular ("Week").
+ * The sentence needs the singular unit: "per day", "for 2 consecutive days".
+ */
+export function singularPeriodUnit(label: string | undefined): string {
+  const unit = (label ?? "").trim().toLowerCase()
+  return unit.length > 2 && unit.endsWith("s") && !unit.endsWith("ss") ? unit.slice(0, -1) : unit
+}
+
+/** "day" / "days" by count */
+export function periodUnitForCount(label: string | undefined, count: number): string {
+  const unit = singularPeriodUnit(label)
+  return unit && count !== 1 ? `${unit}s` : unit
+}
+
 function getPeriodLabel(periodMap: Map<string, string> | undefined, id: string): string {
-  return periodMap?.get(id)?.toLowerCase() ?? "period"
+  return singularPeriodUnit(periodMap?.get(id)) || "period"
 }
 
 export function formatCriteriaValueForStorage(value: number, typeName: string): string {
@@ -187,8 +202,7 @@ function buildObjectiveSentence(input: Omit<GenerateObjectiveNameInput, "index">
   const durationValue = valueDuration.trim() || "—"
 
   // Pluralize duration period (e.g. "week" → "weeks")
-  const durationNum = Number(durationValue)
-  const pluralDurationPeriod = durationNum !== 1 ? `${durationPeriod}s` : durationPeriod
+  const pluralDurationPeriod = periodUnitForCount(durationPeriod, Number(durationValue))
 
   const resolvedDirection: ObjectiveDirection =
     direction ?? resolveDirectionFromOperator(operatorSmartCriteria, "decrease")

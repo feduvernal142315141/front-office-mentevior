@@ -21,6 +21,8 @@ interface Props {
   required?: boolean
   name?: string
   clearZeroOnFocus?: boolean
+  /** Fixed unit shown inside the field, at the right ("%") */
+  suffix?: string
 }
 
 export const FloatingInput = forwardRef<HTMLInputElement, Props>(function FloatingInput({
@@ -41,6 +43,7 @@ export const FloatingInput = forwardRef<HTMLInputElement, Props>(function Floati
   required,
   name,
   clearZeroOnFocus,
+  suffix,
 }, ref) {
   return (
     <div className="w-full">
@@ -79,6 +82,14 @@ export const FloatingInput = forwardRef<HTMLInputElement, Props>(function Floati
             )}
         />
 
+        {suffix && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-400"
+          >
+            {suffix}
+          </span>
+        )}
 
         <label
           className={cn(

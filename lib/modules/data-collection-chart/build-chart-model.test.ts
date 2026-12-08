@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest"
+import { ChartInterval } from "@/lib/modules/service-plans/constants/chart.constants"
+import { ServicePlanValueType } from "@/lib/modules/service-plans/constants/service-plan-data-collection.enums"
+import type { ClientServicePlanItemBaseline, ClientServicePlanItemObjective } from "@/lib/types/client-service-plan.types"
+import { buildChartModel } from "./build-chart-model"
+import type { ChartMetric, ChartSeriesInput } from "./types"
+
+const metric: ChartMetric = {
+  kind: "count",
+  aggregation: ServicePlanValueType.TOTAL,
+  seriesLabel: "Treatment",
+  valueSuffix: "",
+  fixedDomain: null,
+  plotRecord: (raw) => ({ value: raw }),
+  plotBaseline: (baseline, edited) => edited ?? baseline.value,
+}
+
+const daysBetween = (from: string, to: string) => {
+  const out: Date[] = []
+  const [y, m, d] = from.split("-").map(Number)
+  const cursor = new Date(y, m - 1, d)
+  const [ty, tm, td] = to.split("-").map(Number)
+  const end = new Date(ty, tm - 1, td)
+  while (cursor <= end) {
+    out.push(new Date(cursor))
+    cursor.setDate(cursor.getDate() + 1)
+  }
+  return out
+}
+
+const baselines = [
+  { id: "b1", date: "2026-07-15", value: 15, periodCatalogId: "", show: true },
+  { id: "b2", date: "2026-07-16", value: 10, periodCatalogId: "", show: true },
+  { id: "b3", date: "2026-07-17", value: 5, periodCatalogId: "", show: true },
+] as ClientServicePlanItemBaseline[]
+
+const objectives = [
+  { name: "STO#1", startDate: "2026-07-26", operatorSmartCriteria: "LTE", valueSmartCriteria: 20 },
+] as unknown as ClientServicePlanItemObjective[]
+
+const input = (interval: ChartInterval, from: string, to: string): ChartSeriesInput => ({
+  metric,
+  interval,
+  rangeDays: daysBetween(from, to),
+  baselines,
+  objectives,
+  objectivePeriod: "week",
+  records: [
+    { date: "2026-07-28", value: 11 },
+    { date: "2026-07-29", value: 9 },
+  ],
+  today: new Date(2026, 11, 7),
+})
+
+const baselinePoints = (model: ReturnType<typeof buildChartModel>) =>
+  model.columns.filter((c) => c.baselineValue != null).map((c) => [c.span.from, c.baselineValue])
+
+describe("the baseline is fixed in every view", () => {
+  const daily = baselinePoints(buildChartModel(input(ChartInterval.DAILY, "2026-07-01", "2026-12-31")))
+
+  it("weekly and monthly draw each baseline on its own day with its own value, as daily does", () => {
+    expect(daily).toEqual([
+      ["2026-07-15", 15],
+      ["2026-07-16", 10],
+      ["2026-07-17", 5],
+    ])
+    for (const interval of [ChartInterval.WEEKLY, ChartInterval.MONTHLY]) {
+      expect(baselinePoints(buildChartModel(input(interval, "2026-07-01", "2026-12-31")))).toEqual(daily)
+      // A range that starts after the baselines doesn't move them either
+      expect(baselinePoints(buildChartModel(input(interval, "2026-12-01", "2026-12-31")))).toEqual(daily)
+    }
+  })
+
+  it("collected days are still combined per period, after the baselines", () => {
+    const weekly = buildChartModel(input(ChartInterval.WEEKLY, "2026-07-01", "2026-08-08"))
+    const week = weekly.columns.find((c) => c.key === "2026-07-26")
+    expect(week).toMatchObject({ value: 20, baselineValue: null, sessions: 2 })
+    const lastBaseline = weekly.columns.filter((c) => c.baselineValue != null).pop()!
+    expect(lastBaseline.x).toBeLessThan(week!.x)
+  })
+
+  it("the target never runs over the baseline when the objective started before the range", () => {
+    const weekly = buildChartModel(input(ChartInterval.WEEKLY, "2026-12-01", "2026-12-31"))
+    const firstTreatment = weekly.columns.find((c) => c.baselineValue == null)!
+    expect(weekly.target?.fromX).toBe(firstTreatment.x)
+  })
+})
+
+describe("target line of a weekly objective", () => {
+  it("is drawn in the weekly view when the weekly value is a total", () => {
+    const weekly = buildChartModel(input(ChartInterval.WEEKLY, "2026-07-01", "2026-08-08"))
+    expect(weekly.target).toMatchObject({ value: 20, label: "Target ≤ 20 / week" })
+    expect(buildChartModel(input(ChartInterval.DAILY, "2026-07-01", "2026-08-08"))).toMatchObject({ target: null, targetView: "week" })
+  })
+
+  it("is not drawn in any view when the weekly value is an average (it isn't the week's count)", () => {
+    const average = { ...metric, aggregation: ServicePlanValueType.AVERAGE }
+    for (const interval of [ChartInterval.DAILY, ChartInterval.WEEKLY, ChartInterval.MONTHLY]) {
+      const model = buildChartModel({ ...input(interval, "2026-07-01", "2026-08-08"), metric: average })
+      expect(model).toMatchObject({ target: null, targetView: null })
+    }
+  })
+})

@@ -94,6 +94,7 @@ import type {
   HypothesizedFunction,
   ObjetiveType,
 } from "@/lib/types/data-collection.types"
+import { timeSamplingFieldLabels } from "@/lib/modules/data-collection-chart/time-sampling"
 
 // ---------------------------------------------------------------------------
 // Helpers (shared with modal)
@@ -540,9 +541,10 @@ export function ItemDetailPanel({
             intervalLength: watchedIntervalLength ?? 30,
             unitOfTime: watchedUnitOfTime ?? ServicePlanUnitOfTime.SECONDS,
             suggestedNumberOfRecordings: watchedSuggestedRecordings ?? 10,
+            labels: timeSamplingFieldLabels(resolvedType.name),
           }
         : undefined,
-    [resolvedType.group, watchedIntervalLength, watchedUnitOfTime, watchedSuggestedRecordings],
+    [resolvedType.group, resolvedType.name, watchedIntervalLength, watchedUnitOfTime, watchedSuggestedRecordings],
   )
 
   // Rate, Duration, Latency e Interresponse time: el baseline usa la Unit of time del item.
@@ -671,7 +673,8 @@ export function ItemDetailPanel({
     )
     if (invalidTimeSampling) {
       setBaselinesError(true)
-      toast.error("Interval length and Suggested number of recordings are required in each baseline")
+      const labels = timeSamplingFieldLabels(resolvedType.name)
+      toast.error(`${labels.intervalLength} and ${labels.recordings} are required in each baseline`)
       return
     }
     // A day saved with a value but without its own interval setup (recorded before the item used
@@ -1153,7 +1156,7 @@ export function ItemDetailPanel({
                   control={control}
                   render={({ field }) => (
                     <FloatingNumberStepper
-                      label="Interval length"
+                      label={timeSamplingFieldLabels(resolvedType.name).intervalLength}
                       value={field.value ?? 30}
                       onChange={field.onChange}
                       min={1}
@@ -1189,7 +1192,7 @@ export function ItemDetailPanel({
                   control={control}
                   render={({ field }) => (
                     <FloatingInput
-                      label="Suggested number of recordings"
+                      label={timeSamplingFieldLabels(resolvedType.name).recordings}
                       value={String(field.value ?? "")}
                       onChange={(v) => field.onChange(v === "" ? undefined : Number(v))}
                       onBlur={field.onBlur}
