@@ -15,7 +15,6 @@ interface PayerExternalIdFieldProps {
   errorMessage?: string
   disabled?: boolean
   required?: boolean
-  clearingHouseId: string
   searchText: string
   payerState?: string
   /**
@@ -62,7 +61,6 @@ export function PayerExternalIdField({
   errorMessage,
   disabled,
   required,
-  clearingHouseId,
   searchText,
   payerState,
   support,
@@ -72,15 +70,14 @@ export function PayerExternalIdField({
   const clickedInputRef = useRef(false)
   const autoFilledForRef = useRef<string>("")
   const isEmpty = !value.trim()
-  const canSearch = Boolean(clearingHouseId && searchText.trim() && !disabled)
+  const canSearch = Boolean(searchText.trim() && !disabled)
   const { items, isLoading, isUnsupported, error: searchError, hasSearched } = usePayerCatalogSearch({
-    clearingHouseId,
     searchText,
     payerState,
     enabled: canSearch && (isEmpty || open),
   })
 
-  const searchKey = `${clearingHouseId}|${searchText.trim().toLowerCase()}|${payerState ?? ""}`
+  const searchKey = `${searchText.trim().toLowerCase()}|${payerState ?? ""}`
 
   useEffect(() => {
     if (disabled || !isEmpty || items.length !== 1) return
@@ -105,11 +102,10 @@ export function PayerExternalIdField({
   const showList = open && items.length > 0
   // Sin catálogo no hay nada que sugerir: decirlo, en vez de "no encontré coincidencias",
   // que sugiere que el ID no existe cuando lo que pasa es que no se puede buscar.
-  const showUnsupported = open && isUnsupported && Boolean(clearingHouseId)
+  const showUnsupported = open && isUnsupported
   const showEmpty =
     open && canSearch && hasSearched && !searchError && !isUnsupported && !isLoading && items.length === 0 && Boolean(searchText.trim())
-  const showHint = open && !clearingHouseId
-  const showNeedName = open && Boolean(clearingHouseId) && !searchText.trim()
+  const showNeedName = open && !searchText.trim()
 
   return (
     <div>
@@ -184,11 +180,6 @@ export function PayerExternalIdField({
               Searching catalog…
             </div>
           )}
-          {showHint && (
-            <div className="px-4 py-3 text-sm text-slate-500">
-              Select a clearing house to suggest an External ID
-            </div>
-          )}
           {showNeedName && (
             <div className="px-4 py-3 text-sm text-slate-500">
               Enter the payer name to search the catalog
@@ -196,7 +187,7 @@ export function PayerExternalIdField({
           )}
           {showUnsupported && (
             <div className="px-4 py-3 text-sm text-slate-500">
-              This clearing house has no payer catalog — type the External ID manually.
+              Claim.MD payer catalog is unavailable — type the External ID manually.
             </div>
           )}
           {showEmpty && (
@@ -209,9 +200,7 @@ export function PayerExternalIdField({
           )}
           {showList && (
             <div className="max-h-[min(300px,45vh)] overflow-y-auto overscroll-contain py-2">
-              <p className="px-4 pb-2 text-xs text-slate-400">
-                Suggestions from the selected clearing house
-              </p>
+              <p className="px-4 pb-2 text-xs text-slate-400">Suggestions from Claim.MD</p>
               {items.map((item) => (
                 <button
                   key={`${item.externalPayerId}-${item.catalogName}-${item.payerState ?? ""}`}

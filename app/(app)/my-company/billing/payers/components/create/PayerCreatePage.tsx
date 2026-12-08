@@ -63,12 +63,8 @@ export function PayerCreatePage({ source, initialCatalogId, initialName }: Payer
   const [submitError, setSubmitError] = useState<string | null>(null)
   const {
     privateInsurances,
-    clearingHouses,
     isLoading: isLoadingCatalogs,
   } = usePayerCatalogs()
-  const claimMdClearingHouse = clearingHouses.find(
-    (house) => house.name.replace(/[\s.]/g, "").toLowerCase() === "claimmd",
-  )
   const [selectedCatalogId, setSelectedCatalogId] = useState(initialCatalogId ?? "")
   /** User removed catalog logo preview — avoid re-showing from existingLogoUrl */
   const [catalogLogoDismissed, setCatalogLogoDismissed] = useState(false)
@@ -109,12 +105,6 @@ export function PayerCreatePage({ source, initialCatalogId, initialName }: Payer
     },
     mode: "onBlur",
   })
-
-  useEffect(() => {
-    if (claimMdClearingHouse) {
-      form.setValue("planTypeId", claimMdClearingHouse.id, { shouldValidate: true })
-    }
-  }, [claimMdClearingHouse, form])
 
   const { fields: planFields, prepend: prependPlan, remove: removePlan } = useFieldArray({
     control: form.control,
@@ -336,7 +326,6 @@ export function PayerCreatePage({ source, initialCatalogId, initialName }: Payer
         city: data.city ?? "",
         stateId: data.stateId ?? "",
         zipCode: data.zipCode,
-        clearingHouseId: data.planTypeId,
         description: data.description ?? "",
         ...(payerPlans.length > 0 && { payerPlans }),
       })
@@ -350,9 +339,7 @@ export function PayerCreatePage({ source, initialCatalogId, initialName }: Payer
       const firstErrorKey = Object.keys(errors)[0]
       const firstError = firstErrorKey ? errors[firstErrorKey as keyof PayerFullFormValues] : undefined
       setSubmitError(
-        firstErrorKey === "planTypeId"
-          ? "Claim.MD could not be selected from the clearing house catalog. Please reload and try again."
-          : (firstError as { message?: string } | undefined)?.message ??
+        (firstError as { message?: string } | undefined)?.message ??
             "Some required information is missing or invalid. Review the highlighted fields.",
       )
       scrollToFirstError(errors)
@@ -486,8 +473,6 @@ export function PayerCreatePage({ source, initialCatalogId, initialName }: Payer
                     states={states}
                     isLoadingCountries={isLoadingCountries}
                     isLoadingStates={isLoadingStates}
-                    clearingHouses={clearingHouses}
-                    isLoadingClearingHouses={isLoadingCatalogs}
                     existingLogoUrl={catalogPreviewLogoUrl}
                     existingLogoTitle={catalogPreviewLogoUrl ? "Catalog logo" : undefined}
                     existingLogoHint={
@@ -540,17 +525,11 @@ export function PayerCreatePage({ source, initialCatalogId, initialName }: Payer
             submitText="Create payer"
             disabled={
               isLoadingCatalogs ||
-              !claimMdClearingHouse ||
               isCatalogDataPending ||
               !nameValue?.trim() ||
               (isCatalogSource && !selectedCatalogId)
             }
           />
-          {!isLoadingCatalogs && !claimMdClearingHouse && (
-            <p className="mt-2 text-right text-sm text-red-600">
-              Claim.MD is missing from the clearing house catalog, so the payer cannot be submitted.
-            </p>
-          )}
         </form>
 
         <RateModal

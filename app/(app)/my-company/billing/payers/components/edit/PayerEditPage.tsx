@@ -43,11 +43,12 @@ export function PayerEditPage({ payerId, returnTo }: PayerEditPageProps) {
   const { hydrated } = useAuth()
   const { canEditPayers, canCreatePayers } = usePayersPermissionFallback()
   const { payer, isLoading: isLoadingPayer, refetch: refetchPayer } = usePayerById(payerId)
-  const { update, isLoading: isSaving } = useUpdatePayer()
+  const { update, isLoading: isSaving, error: updateError } = useUpdatePayer()
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const { countries, isLoading: isLoadingCountries } = useCountries()
   const [selectedCountryId, setSelectedCountryId] = useState<string | null>(null)
   const { states, isLoading: isLoadingStates } = useStates(selectedCountryId)
-  const { clearingHouses, isLoading: isLoadingClearingHouses } = usePayerCatalogs()
+  const { clearingHouses } = usePayerCatalogs()
 
   // Plans + rates state
   const [planRates, setPlanRates] = useState<Record<string, LocalInsurancePlanRate[]>>({})
@@ -135,7 +136,6 @@ export function PayerEditPage({ payerId, returnTo }: PayerEditPageProps) {
         countryId,
         stateId: payer.stateId ?? "",
         zipCode: payer.zipCode ?? "",
-        planTypeId: payer.clearingHouseId ?? payer.planTypeId ?? "",
         description: payer.description ?? "",
         logo: payer.logoUrl ?? "",
         payerPlans: [{ planName: "", insurancePlanTypeId: "" }],
@@ -344,8 +344,10 @@ export function PayerEditPage({ payerId, returnTo }: PayerEditPageProps) {
 
   const savePayer = form.handleSubmit(
     async (data) => {
+      setSubmitError(null)
       const missingPlans = planFields.filter((field) => (planRates[field.id] ?? []).length === 0)
       if (missingPlans.length > 0) {
+        setSubmitError("Add at least one rate to every insurance plan before saving changes.")
         setRatesErrorByPlan((prev) => {
           const next = { ...prev }
           for (const field of planFields) {
@@ -421,11 +423,19 @@ export function PayerEditPage({ payerId, returnTo }: PayerEditPageProps) {
       router.push(backPath)
     },
     (errors) => {
+      setGeneralExpanded(true)
+      const firstErrorKey = Object.keys(errors)[0]
+      const firstError = firstErrorKey ? errors[firstErrorKey as keyof PayerFullFormValues] : undefined
+      setSubmitError(
+        (firstError as { message?: string } | undefined)?.message ??
+          "Some required information is missing or invalid. Review the highlighted fields.",
+      )
       scrollToFirstError(errors)
     },
   )
 
   const handleSubmitForm = (e: FormEvent) => {
+    setSubmitError(null)
     savePayer(e)
   }
 
@@ -493,6 +503,11 @@ export function PayerEditPage({ payerId, returnTo }: PayerEditPageProps) {
         </div>
 
         <form onSubmit={handleSubmitForm}>
+          {(submitError || updateError) && (
+            <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              {submitError ?? updateError}
+            </div>
+          )}
           {/* General Information */}
           <Card variant="elevated" padding="lg">
             <div>
@@ -519,8 +534,6 @@ export function PayerEditPage({ payerId, returnTo }: PayerEditPageProps) {
                   states={states}
                   isLoadingCountries={isLoadingCountries}
                   isLoadingStates={isLoadingStates}
-                  clearingHouses={clearingHouses}
-                  isLoadingClearingHouses={isLoadingClearingHouses}
                   existingLogoUrl={payer?.logoUrl}
                   isCountryDisabled={Boolean(payer?.countryId)}
                   externalIdSupport={{

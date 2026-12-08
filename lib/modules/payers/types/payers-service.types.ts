@@ -37,10 +37,7 @@ export interface PayersServiceContract {
   createFromPrivateInsurance(ids: string[]): Promise<void>
   getPrivateInsurancesCatalog(): Promise<PayerCatalogItem[]>
   getClearingHouseCatalog(): Promise<PayerClearingHouseItem[]>
-  searchPayerCatalog(
-    clearingHouseId: string,
-    query: SearchPayerCatalogQuery,
-  ): Promise<PayerCatalogSearchResult>
+  searchPayerCatalog(query: SearchPayerCatalogQuery): Promise<PayerCatalogSearchResult>
   getPlanTypeCatalog(): Promise<PlanTypeCatalogItem[]>
   startClaimMdEnrollment(
     payerId: string,

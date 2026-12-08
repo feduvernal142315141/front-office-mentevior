@@ -244,11 +244,10 @@ export class ApiPayersService implements PayersServiceContract {
   }
 
   async searchPayerCatalog(
-    clearingHouseId: string,
     query: SearchPayerCatalogQuery,
   ): Promise<PayerCatalogSearchResult> {
     const searchText = sanitizeCatalogFilterValue(query.searchText)
-    if (!clearingHouseId || !searchText) {
+    if (!searchText) {
       return { items: [], totalCount: 0, unsupported: false }
     }
 
@@ -268,7 +267,7 @@ export class ApiPayersService implements PayersServiceContract {
     )
 
     const response = await serviceGetSilent<PaginatedResponse<PayerCatalogSearchItem>>(
-      `/clearing-houses/${clearingHouseId}/payer-catalog/search?${qsString}`,
+      `/claim-md/payer-catalog/search?${qsString}`,
     )
 
     // 422 "does not have a payer catalog provider": es una característica que ese

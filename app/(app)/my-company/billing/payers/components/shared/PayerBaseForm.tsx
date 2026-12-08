@@ -15,19 +15,12 @@ interface CatalogItem {
   name: string
 }
 
-interface ClearingHouseItem {
-  id: string
-  name: string
-}
-
 interface PayerBaseFormProps {
   form: UseFormReturn<PayerFullFormValues>
   countries: CatalogItem[]
   states: CatalogItem[]
   isLoadingCountries: boolean
   isLoadingStates: boolean
-  clearingHouses?: ClearingHouseItem[]
-  isLoadingClearingHouses?: boolean
   existingLogoUrl?: string | null
   existingLogoTitle?: string
   existingLogoHint?: string
@@ -50,8 +43,6 @@ export function PayerBaseForm({
   states,
   isLoadingCountries,
   isLoadingStates,
-  clearingHouses = [],
-  isLoadingClearingHouses = false,
   existingLogoUrl,
   existingLogoTitle,
   existingLogoHint,
@@ -66,7 +57,6 @@ export function PayerBaseForm({
   const selectedCountryId = useWatch({ control, name: "countryId" })
   const selectedStateId = useWatch({ control, name: "stateId" })
   const payerName = useWatch({ control, name: "name" })
-  const clearingHouseId = useWatch({ control, name: "planTypeId" })
   const isStateDisabled = readOnly || !selectedCountryId || isLoadingStates
   const selectedState = states.find((state) => state.id === selectedStateId)
   const payerStateCode = toPayerStateCode(selectedState)
@@ -364,7 +354,6 @@ export function PayerBaseForm({
               errorMessage={fieldState.error?.message}
               disabled={readOnly || externalIdLocked}
               required
-              clearingHouseId={clearingHouseId ?? ""}
               searchText={payerName ?? ""}
               payerState={payerStateCode}
               support={externalIdSupport}
