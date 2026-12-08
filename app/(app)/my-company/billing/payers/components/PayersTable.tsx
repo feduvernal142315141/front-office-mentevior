@@ -28,7 +28,7 @@ function PayerInitials({ payer }: { payer: Payer }) {
     .join("")
 
   return (
-    <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-slate-200/70 bg-white shadow-sm shadow-slate-900/5">
+    <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-slate-200/70 bg-white shadow-sm shadow-slate-900/5">
       {showImage ? (
         <img
           src={payer.logoUrl ?? ""}
