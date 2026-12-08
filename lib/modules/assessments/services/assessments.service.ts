@@ -28,6 +28,7 @@ import type { QueryModel } from "@/lib/models/queryModel"
 import { FilterOperator } from "@/lib/models/filterOperator"
 import { buildFilters } from "@/lib/utils/query-filters"
 import { deduplicateAssessmentProviderFiles } from "@/lib/modules/assessments/utils/provider-files"
+import { getApiErrorMessage } from "@/lib/utils/api-error-message"
 
 function parseStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return []
@@ -165,9 +166,8 @@ export async function lockAssessment(assessmentId: string): Promise<string> {
     `${BASE_URL}/lock`,
     { assessmentId },
   )
-  if (response.status !== 200) {
-    const data = response.data as { message?: string } | undefined
-    throw new Error(data?.message || "Failed to lock assessment")
+  if (!response || response.status !== 200) {
+    throw new Error(getApiErrorMessage(response?.data, "Failed to lock assessment"))
   }
   const data = response.data as unknown
   return typeof data === "string" && data.trim() ? data.trim() : assessmentId
