@@ -193,7 +193,6 @@ export function AssessmentForm({
 
   useEffect(() => {
     const hasCaregiverSignature = Boolean(formData.caregiverSignatureImage)
-      || formData.caregiverSignatureChecked
     if (formData.providerSignatureImage && formData.clientCaregiverId && hasCaregiverSignature) {
       setShowSignatureErrors(false)
     }
@@ -1080,14 +1079,12 @@ export function AssessmentForm({
         providerSignatureImage={formData.providerSignatureImage}
         clientCaregiverId={formData.clientCaregiverId}
         caregiverSignatureImage={formData.caregiverSignatureImage}
-        caregiverSignatureChecked={formData.caregiverSignatureChecked}
         documentDate={assessment?.createAt}
         disabled={fieldsDisabled}
         showRequiredErrors={showSignatureErrors}
         onProviderSignatureChange={(value) => updateField("providerSignatureImage", value)}
         onClientCaregiverChange={(value) => updateField("clientCaregiverId", value)}
         onCaregiverSignatureChange={(value) => updateField("caregiverSignatureImage", value)}
-        onCaregiverSignatureCheckedChange={(value) => updateField("caregiverSignatureChecked", value)}
       />
       </div>
 

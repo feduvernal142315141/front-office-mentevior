@@ -459,7 +459,8 @@ export function formDataFromAssessment(assessment: AssessmentDetail): Assessment
     providerSignatureImage: assessment.providerSignatureImage,
     clientCaregiverId: assessment.clientCaregiverId ?? "",
     caregiverSignatureImage: assessment.caregiverSignatureImage,
-    caregiverSignatureChecked: assessment.caregiverSignatureChecked,
+    // A signature captured for another assessment must never be reused here.
+    caregiverSignatureChecked: false,
     schoolName: assessment.schoolName ?? "",
     timeInit: assessment.timeInit ?? "",
     timeEnd: assessment.timeEnd ?? "",
@@ -1114,13 +1115,11 @@ export function useAssessmentForm({ assessmentId, assessmentType = "INITIAL_ASSE
       clientId: formData.clientId,
       assessmentType: selectedAssessmentType,
       providerSignatureImage: formData.providerSignatureImage,
-      clientCaregiverId: formData.caregiverSignatureImage || formData.caregiverSignatureChecked
+      clientCaregiverId: formData.caregiverSignatureImage
         ? formData.clientCaregiverId || null
         : null,
       caregiverSignatureImage: formData.caregiverSignatureImage,
-      caregiverSignatureChecked: formData.caregiverSignatureImage
-        ? false
-        : formData.caregiverSignatureChecked || null,
+      caregiverSignatureChecked: false,
       ...(pendingReplacementId.current ? {
         replacementAssessmentId: pendingReplacementId.current,
         replacementAssessmentUpdatedAt: replacementSource?.updateAt,

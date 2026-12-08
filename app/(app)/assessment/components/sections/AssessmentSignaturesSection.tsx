@@ -2,16 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { AlertTriangle, CheckCircle2, PenLine, PenTool } from "lucide-react"
+import { AlertTriangle, PenLine, PenTool } from "lucide-react"
 import { SignatureEditorModal } from "@/app/(app)/my-profile/manager/credentials-signature/components/SignatureEditorModal"
 import { Button } from "@/components/custom/Button"
 import { CustomModal } from "@/components/custom/CustomModal"
 import { FloatingSelect } from "@/components/custom/FloatingSelect"
-import { getCaregiverSignatureConfig } from "@/lib/services/caregiver-signature-config.service"
 import { useCaregiversByClient } from "@/lib/modules/caregivers/hooks/use-caregivers-by-client"
 import { useSignature } from "@/lib/modules/signature/hooks/use-signature"
 import { useAuth } from "@/lib/hooks/use-auth"
-import { SignatureType } from "@/lib/types/caregiver-signature-config.types"
 import { cn } from "@/lib/utils"
 
 interface AssessmentSignaturesSectionProps {
@@ -21,14 +19,12 @@ interface AssessmentSignaturesSectionProps {
   providerSignatureImage: string | null
   clientCaregiverId: string
   caregiverSignatureImage: string | null
-  caregiverSignatureChecked: boolean
   documentDate?: string | null
   disabled?: boolean
   showRequiredErrors?: boolean
   onProviderSignatureChange: (value: string | null) => void
   onClientCaregiverChange: (value: string) => void
   onCaregiverSignatureChange: (value: string | null) => void
-  onCaregiverSignatureCheckedChange: (value: boolean) => void
 }
 
 export function AssessmentSignaturesSection({
@@ -38,19 +34,16 @@ export function AssessmentSignaturesSection({
   providerSignatureImage,
   clientCaregiverId,
   caregiverSignatureImage,
-  caregiverSignatureChecked,
   documentDate,
   disabled,
   showRequiredErrors,
   onProviderSignatureChange,
   onClientCaregiverChange,
   onCaregiverSignatureChange,
-  onCaregiverSignatureCheckedChange,
 }: AssessmentSignaturesSectionProps) {
   const [providerEditorOpen, setProviderEditorOpen] = useState(false)
   const [caregiverEditorOpen, setCaregiverEditorOpen] = useState(false)
   const [chooseRegisteredSignature, setChooseRegisteredSignature] = useState(false)
-  const [configuredSignatureType, setConfiguredSignatureType] = useState(SignatureType.SIGNATURE)
   const { user } = useAuth()
   const { caregivers, isLoading: caregiversLoading } = useCaregiversByClient(clientId || null)
   const { signature: registeredProviderSignature, isLoading: providerSignatureLoading } = useSignature(
@@ -58,18 +51,6 @@ export function AssessmentSignaturesSection({
     Boolean(providerId),
     { selfService: providerId === user?.id },
   )
-
-  useEffect(() => {
-    let active = true
-    void getCaregiverSignatureConfig()
-      .then((config) => {
-        if (active && config?.active) setConfiguredSignatureType(config.signatureType)
-      })
-      .catch(() => {
-        if (active) setConfiguredSignatureType(SignatureType.SIGNATURE)
-      })
-    return () => { active = false }
-  }, [])
 
   const caregiverOptions = useMemo(
     () => caregivers
@@ -90,10 +71,9 @@ export function AssessmentSignaturesSection({
     }
   }, [caregiverOptions, clientCaregiverId, onClientCaregiverChange])
 
-  const useCheckmarkSignature = caregiverSignatureImage
-    ? false
-    : caregiverSignatureChecked || configuredSignatureType === SignatureType.CHECKMARK
-  const hasCaregiverSignature = Boolean(caregiverSignatureImage) || caregiverSignatureChecked
+  // Assessments always require a fresh, per-document signature. Company-level
+  // caregiver checkmark settings apply to other workflows only.
+  const hasCaregiverSignature = Boolean(caregiverSignatureImage)
   const providerError = showRequiredErrors && !providerSignatureImage
   const caregiverError = showRequiredErrors && (!clientCaregiverId || !hasCaregiverSignature)
   const formattedDate = formatDate(documentDate)
@@ -170,48 +150,15 @@ export function AssessmentSignaturesSection({
                   required
                 />
               )}
-              {useCheckmarkSignature && (
-                <label className="mt-3 flex cursor-pointer items-start gap-2.5">
-                  <input
-                    type="checkbox"
-                    checked={caregiverSignatureChecked}
-                    onChange={(event) => {
-                      onCaregiverSignatureChange(null)
-                      onCaregiverSignatureCheckedChange(event.target.checked)
-                    }}
-                    disabled={disabled}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#037ECC] focus:ring-[#037ECC]/20"
-                  />
-                  <span className="text-sm text-slate-700">Parent/guardian confirms review and acceptance</span>
-                </label>
-              )}
             </div>
 
-            {useCheckmarkSignature ? (
-              <div className="px-4 py-5 sm:px-6">
-                <span className="mb-2 block text-[10px] font-semibold uppercase tracking-wider text-[#037ECC]/70">
-                  Confirmation
-                </span>
-                <div className="flex min-h-16 items-center">
-                  {caregiverSignatureChecked ? (
-                    <div className="flex items-center gap-2 text-emerald-700">
-                      <CheckCircle2 className="h-5 w-5" />
-                      <span className="text-sm font-medium">Electronically acknowledged</span>
-                    </div>
-                  ) : (
-                    <span className="text-xs italic text-slate-300">Pending confirmation</span>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <SignatureValue
-                label="Parent / Guardian Signature"
-                signature={caregiverSignatureImage}
-                emptyText="Click to sign"
-                disabled={disabled}
-                onEdit={() => setCaregiverEditorOpen(true)}
-              />
-            )}
+            <SignatureValue
+              label="Parent / Guardian Signature"
+              signature={caregiverSignatureImage}
+              emptyText="Click to sign"
+              disabled={disabled}
+              onEdit={() => setCaregiverEditorOpen(true)}
+            />
           </div>
 
           <div className="px-6 py-4">
@@ -236,7 +183,6 @@ export function AssessmentSignaturesSection({
         open={caregiverEditorOpen}
         onOpenChange={setCaregiverEditorOpen}
         onSave={(base64) => {
-          onCaregiverSignatureCheckedChange(false)
           onCaregiverSignatureChange(`data:image/png;base64,${base64}`)
           setCaregiverEditorOpen(false)
         }}

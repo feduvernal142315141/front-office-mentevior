@@ -14,5 +14,5 @@ export function hasAssessmentLockSignatures(data: {
   caregiverSignatureChecked?: boolean
 }): boolean {
   return Boolean(data.providerSignatureImage && data.clientCaregiverId
-    && (data.caregiverSignatureImage || data.caregiverSignatureChecked))
+    && Boolean(data.caregiverSignatureImage))
 }
