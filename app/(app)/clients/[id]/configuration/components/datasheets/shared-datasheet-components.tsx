@@ -394,8 +394,8 @@ export function ProviderInitialsRow({
                 type="button"
                 onClick={() => onClearDay?.(key)}
                 className="inline-flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
-                title="Clear this day"
-                aria-label={`Clear ${format(day, "MMM d")}`}
+                title="Clear this day's data"
+                aria-label={`Clear data for ${format(day, "MMM d")}`}
               >
                 <Eraser className="h-3.5 w-3.5" />
               </button>

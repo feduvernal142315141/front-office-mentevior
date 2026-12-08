@@ -47,21 +47,21 @@ export function useClearDay(params: {
       if (!record) return
       const label = format(parseLocalDate(dateKey), "MMM d")
       alert.confirm({
-        title: `Clear ${label}?`,
+        title: `Clear data for ${label}?`,
         description:
-          "The value recorded for this session is deleted and the objectives are re-evaluated. To record that the behavior did not occur, enter 0 instead.",
-        confirmText: "Clear day",
+          `Only the data collected for this item on ${label} is deleted; the appointment and its session note are kept. The objectives are re-evaluated. To record that the behavior did not occur, enter 0 instead.`,
+        confirmText: "Clear data",
         onConfirm: async () => {
           try {
             await deleteClientDataCollectionValue(record.id)
           } catch (error) {
-            toast.error(saveErrorMessage(error, "Failed to clear the day"))
+            toast.error(saveErrorMessage(error, "Failed to clear the data"))
             return
           }
           onCleared()
           await refetch()
           await onItemsReload?.()
-          toast.success(`${label} cleared`)
+          toast.success(`Data for ${label} cleared`)
         },
       })
     },
