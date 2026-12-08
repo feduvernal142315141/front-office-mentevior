@@ -2,7 +2,7 @@ import qs from "qs";
 import { QueryModel } from "../models/queryModel";
 
 export const getQueryString = (query: QueryModel) => {
-  return qs.stringify(query, { arrayFormat: 'comma', encode: false });
+  return qs.stringify(query, { arrayFormat: 'comma', encode: true });
 };
 
 
