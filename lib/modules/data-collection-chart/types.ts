@@ -133,8 +133,6 @@ export interface ChartModel {
   isAggregated: boolean
   treatmentLineX: number | null
   phaseLineXs: number[]
-  /** Where the axis jumps from the pinned days to the selected range */
-  axisBreakX: number | null
   stoRanges: ChartStoRange[]
   target: ChartTarget | null
   /** View in which the target line can be drawn, when the current one has a different scale */

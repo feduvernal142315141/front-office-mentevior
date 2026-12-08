@@ -1,4 +1,4 @@
-import { differenceInCalendarDays, format } from "date-fns"
+import { format } from "date-fns"
 import { environmentalChangeLabel } from "@/lib/constants/environmental-changes"
 import { getDateKey, parseLocalDate } from "@/lib/utils/date-key"
 import { ServicePlanValueType } from "@/lib/modules/service-plans/constants/service-plan-data-collection.enums"
@@ -145,7 +145,6 @@ export function buildChartModel(input: ChartSeriesInput): ChartModel {
     treatmentLineX,
     phaseLineXs: [...phaseLines].sort((a, b) => a - b),
     stoRanges,
-    axisBreakX: findAxisBreakX(columns, rangeDays),
     target: sameScale ? target : null,
     // Legend hint "Target line in Weekly view", only when that view really draws it
     targetView: !sameScale && target && periodViewShowsTarget ? objectivePeriod : null,
@@ -173,6 +172,15 @@ export function buildChartModel(input: ChartSeriesInput): ChartModel {
 }
 
 /** One entry per day that may appear: the selected range plus every configured baseline */
+/**
+ * The range filters the treatment only: its days before the first STO's Start date can't hold
+ * data (capture is blocked) and would leave an empty gap between the baselines and Treatment
+ */
+function treatmentRangeKeys(input: ChartSeriesInput): Set<string> {
+  const startKey = treatmentStartKey(input.objectives)
+  return new Set(input.rangeDays.map(getDateKey).filter((key) => startKey === null || key >= startKey))
+}
+
 function buildDayPoints(input: ChartSeriesInput): DayPoint[] {
   const { metric, rangeDays, baselines, records, live, baselineEdits } = input
   const rangeKeys = new Set(rangeDays.map(getDateKey))
@@ -188,7 +196,11 @@ function buildDayPoints(input: ChartSeriesInput): DayPoint[] {
 
   const recordByKey = new Map<string, ChartRecord>(records.map((r) => [r.date.slice(0, 10), r]))
 
-  const keys = new Set([...rangeKeys, ...baselineByKey.keys()])
+  // A value saved before the treatment start is still drawn on its day
+  const hasValue = (key: string) => recordByKey.get(key)?.value != null || live?.[key]?.value != null
+  const shownRange = treatmentRangeKeys(input)
+  const keys = new Set([...rangeKeys].filter((key) => shownRange.has(key) || hasValue(key)))
+  for (const key of baselineByKey.keys()) keys.add(key)
 
   return [...keys].sort().map((dateKey) => {
     const baseline = baselineByKey.get(dateKey)
@@ -260,6 +272,7 @@ function dailyColumns(days: DayPoint[], input: ChartSeriesInput): ChartColumn[] 
 function aggregateColumns(days: DayPoint[], input: ChartSeriesInput): ChartColumn[] {
   const periodOf = (date: Date) => resolveChartPeriod(date, input.interval, input.compact)
   const rangeKeys = new Set(input.rangeDays.map(getDateKey))
+  const shownRange = treatmentRangeKeys(input)
   const groups = new Map<string, DayPoint[]>()
   for (const day of days) {
     const { key } = periodOf(parseLocalDate(day.dateKey))
@@ -276,7 +289,7 @@ function aggregateColumns(days: DayPoint[], input: ChartSeriesInput): ChartColum
       .map((d) => baselineDayColumn(d, input, rangeKeys))
     // A period only made of baselines outside the range has nothing else to draw
     const treatmentDays = group
-      .filter((d) => rangeKeys.has(d.dateKey) || d.value != null)
+      .filter((d) => shownRange.has(d.dateKey) || d.value != null)
       .map((d) => (d.baselineValue != null ? { ...d, baselineValue: null, notes: d.value == null ? [] : d.notes } : d))
     if (treatmentDays.length === 0) return baselineColumns
     // The baselines go first, so the phase line can sit between them and the treatment
@@ -338,16 +351,6 @@ function isPartialPeriod(dateKey: string, input: ChartSeriesInput): boolean {
     to > getDateKey(rangeDays[rangeDays.length - 1]) ||
     to >= getDateKey(input.today ?? new Date())
   )
-}
-
-/** Baselines sit next to the range even when weeks apart; the jump has to be visible */
-function findAxisBreakX(columns: ChartColumn[], rangeDays: Date[]): number | null {
-  if (rangeDays.length === 0) return null
-  const rangeStart = getDateKey(rangeDays[0])
-  const first = columns.findIndex((c) => c.span.to >= rangeStart)
-  if (first <= 0) return null
-  const gap = differenceInCalendarDays(parseLocalDate(rangeStart), parseLocalDate(columns[first - 1].span.to))
-  return gap > 1 ? columns[first].x - 0.5 : null
 }
 
 /** Target line of the objective in progress, from its start to the end of the chart */

@@ -3,7 +3,6 @@
  * components because Recharts only recognises its own direct children.
  */
 import { ReferenceArea, ReferenceLine } from "recharts"
-import type { ChartAppearance } from "@/lib/modules/data-collection-chart/appearance"
 import type { ChartModel } from "@/lib/modules/data-collection-chart/types"
 import type { EnvironmentalChangesDisplay } from "@/lib/types/data-collection.types"
 
@@ -102,80 +101,4 @@ export function renderPhaseMarkers(model: ChartModel, hasChangeLabels: boolean) 
       />
     )),
   ]
-}
-
-/** Marks a jump in time on the axis ("//") */
-export function renderAxisBreak(model: ChartModel) {
-  if (model.axisBreakX === null) return null
-  return (
-    <ReferenceLine
-      key="axis-break"
-      x={model.axisBreakX}
-      stroke="transparent"
-      label={({ viewBox }: { viewBox?: ViewBox }) => {
-        const x = viewBox?.x ?? 0
-        const y = (viewBox?.y ?? 0) + (viewBox?.height ?? 0)
-        return (
-          <g stroke="#94A3B8" strokeWidth={1.5}>
-            <title>Dates are skipped here</title>
-            <rect x={x - 5} y={y - 3} width={10} height={6} fill="white" stroke="none" />
-            <path d={`M${x - 6} ${y + 5}L${x} ${y - 5}M${x} ${y + 5}L${x + 6} ${y - 5}`} />
-          </g>
-        )
-      }}
-    />
-  )
-}
-
-/** Space the target label needs beside the plot so it never covers a datapoint */
-export function targetLabelWidth(text: string): number {
-  return text.length * 6 + 12
-}
-
-/** Horizontal line at the value the objective in progress asks for */
-export function renderTargetLine(
-  model: ChartModel,
-  style: ChartAppearance["target"],
-  xMin: number,
-  /** `outside`: right of the plot · `inside`: above the end of the line (axis on the right) */
-  label: { text: string; placement: "outside" | "inside" } | null,
-) {
-  const { target } = model
-  if (!target || !style.showLine) return null
-  // Starts half a column early so it has length even when the objective starts on the last one
-  const fromX = Math.max(xMin, target.fromX - 0.5)
-
-  return (
-    <ReferenceLine
-      segment={[
-        { x: fromX, y: target.value },
-        { x: target.toX, y: target.value },
-      ]}
-      stroke={style.color}
-      strokeWidth={2}
-      strokeDasharray={style.dashed ? "12 4 3 4" : undefined}
-      label={
-        label
-          ? ({ viewBox }: { viewBox?: ViewBox }) => {
-              const outside = label.placement === "outside"
-              const width = targetLabelWidth(label.text)
-              // The plot keeps a 24px padding after the last column
-              const end = (viewBox?.x ?? 0) + (viewBox?.width ?? 0)
-              const left = outside ? end + 28 : end - width
-              const y = (viewBox?.y ?? 0) + (outside ? 3.5 : -6)
-              return (
-                <g>
-                  {style.background && (
-                    <rect x={left} y={y - 11} width={width} height={15} rx={4} fill={style.background} />
-                  )}
-                  <text x={left + 5} y={y} fill={style.fontColor} fontSize={10} fontWeight={600}>
-                    {label.text}
-                  </text>
-                </g>
-              )
-            }
-          : undefined
-      }
-    />
-  )
 }
