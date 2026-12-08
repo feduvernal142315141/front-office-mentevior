@@ -35,6 +35,7 @@ import { editedBaselineValues, liveFromEntries } from "@/lib/modules/data-collec
 import { useModulePermissions } from "@/lib/hooks/use-module-permissions"
 import { PermissionModule } from "@/lib/utils/permissions-new"
 import { DEFAULT_INTERVAL_LENGTH, DEFAULT_NUMBER_OF_INTERVALS } from "@/lib/modules/data-collection-chart/time-sampling"
+import { timeSamplingFieldLabels } from "@/lib/modules/data-collection-chart/time-sampling"
 
 interface IntervalDatasheetProps {
   clientId: string
@@ -547,7 +548,7 @@ export function IntervalDatasheet({ clientId, activeItem, categoryTypeName, dcCo
       {/* Interval Info Footer */}
       <div className="rounded-2xl border border-slate-200 bg-white shadow-sm px-5 py-3.5 space-y-2">
         <p className="text-sm font-semibold text-slate-700">
-          Interval length: {intervalLength} {unitLabel}
+          {timeSamplingFieldLabels(categoryTypeName).intervalLength}: {intervalLength} {unitLabel}
         </p>
         {hasAnyBaseline && (
           <p className="text-xs text-slate-500">

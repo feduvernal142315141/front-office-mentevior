@@ -71,3 +71,20 @@ describe("baselinePercent", () => {
     expect(formatTimeSamplingPercent(40)).toBe("40.0%")
   })
 })
+
+import { timeSamplingFieldLabels, timeSamplingProcedureLabel } from "./time-sampling"
+
+describe("procedure wording on screen", () => {
+  it("momentary time sampling names its fields as moments, interval recording as intervals", () => {
+    expect(timeSamplingFieldLabels("Momentary Time Sampling")).toEqual({
+      intervalLength: "Sample every",
+      recordings: "Moments per session",
+    })
+    expect(timeSamplingFieldLabels("Whole Interval")).toEqual({
+      intervalLength: "Interval length",
+      recordings: "Suggested number of recordings",
+    })
+    expect(timeSamplingProcedureLabel("PARTIAL_INTERVAL")).toBe("Partial Interval Recording")
+    expect(timeSamplingProcedureLabel("MOMENTARY_TIME_SAMPLING")).toBe("Momentary Time Sampling")
+  })
+})

@@ -16,6 +16,11 @@ import { Button } from "@/components/custom/Button"
 
 import { OPERATOR_SMART_CRITERIA_OPTIONS } from "@/lib/types/data-collection.types"
 import {
+  resolveTimeSamplingProcedure,
+  timeSamplingAxisTitle,
+  timeSamplingProcedureLabel,
+} from "@/lib/modules/data-collection-chart/time-sampling"
+import {
   defaultOperatorForDirection,
   resolveDirectionFromOperator,
   resolveDirectionFromValues,
@@ -30,6 +35,7 @@ import {
   formatCriteriaChipValue,
   formatCriteriaValueForStorage,
   resolveCriteriaUnitKind,
+  singularPeriodUnit,
   suggestAmountForQuantity,
   suggestQuantityForAmount,
   MAX_GENERATED_OBJECTIVES,
@@ -40,6 +46,8 @@ export interface LatestBaseline {
   value: string
   /** How the value reads in the hint ("40%" for time sampling, where `value` is a count of "+") */
   label?: string
+  /** Time sampling: the baseline's Daily Average %, which pre-fills the Start Value */
+  percent?: number
   date?: string
   periodCatalogId?: string
 }
@@ -231,6 +239,9 @@ export function GenerateObjectivesModal({
   const [fieldErrors, setFieldErrors] = useState<GenerateFieldErrors>({})
   // Una vez que el clínico elige operador a mano dejamos de sincronizarlo con los valores
   const operatorTouchedRef = useRef(false)
+  // Start puede venir pre-cargado del baseline: hasta que se escribe el End la serie no tiene
+  // sentido propio, y no hay que avisar de un "60 → 0" que nadie eligió
+  const [endTouched, setEndTouched] = useState(false)
 
   const isNumberMode = form.generationMode === "number_of_objectives"
 
@@ -239,19 +250,28 @@ export function GenerateObjectivesModal({
       if (editMode && initialObjectives && initialObjectives.length > 0) {
         setForm(extractFormFromObjectives(initialObjectives, direction))
         operatorTouchedRef.current = true
+        setEndTouched(true)
       } else {
         const defaults = createDefaultForm(direction)
-        // El Start Value siempre arranca en 0; del último baseline sólo se hereda el período
+        // Time sampling arranca en el Daily Average % del último baseline; el resto en 0.
+        // Del último baseline también se hereda el período
+        if (resolveTimeSamplingProcedure(dataCollectionTypeName) && latestBaseline?.percent != null) {
+          defaults.startValue = String(Math.round(latestBaseline.percent * 100) / 100)
+        }
         if (latestBaseline?.periodCatalogId) {
           defaults.periodSmartCriteriaCatalogId = latestBaseline.periodCatalogId
           defaults.periodDurationCatalogId = latestBaseline.periodCatalogId
         }
         setForm(defaults)
         operatorTouchedRef.current = false
+        setEndTouched(false)
       }
       setFieldErrors({})
     }
-  }, [open, editMode, initialObjectives, direction, latestBaseline])
+  }, [open, editMode, initialObjectives, direction, latestBaseline, dataCollectionTypeName])
+
+  // Sin End escrito, la serie todavía no tiene sentido: rige el operador y la categoría
+  const seriesEnd = endTouched ? form.endValue : form.startValue
 
   // Una sola fuente de verdad: valores → operador → categoría. Verbo, operador por
   // defecto y serie de valores salen todos de acá.
@@ -259,17 +279,17 @@ export function GenerateObjectivesModal({
     () =>
       resolveEffectiveDirection(
         Number(form.startValue) || 0,
-        Number(form.endValue) || 0,
+        Number(seriesEnd) || 0,
         form.operatorSmartCriteria,
         direction
       ),
-    [form.startValue, form.endValue, form.operatorSmartCriteria, direction]
+    [form.startValue, seriesEnd, form.operatorSmartCriteria, direction]
   )
 
   // Aviso no bloqueante: la serie contradice la categoría (puede ser intencional)
   const directionWarnings = useMemo(() => {
     const start = Number(form.startValue) || 0
-    const end = Number(form.endValue) || 0
+    const end = Number(seriesEnd) || 0
     if (start === end) return []
 
     const warnings: string[] = []
@@ -285,13 +305,13 @@ export function GenerateObjectivesModal({
     }
 
     return warnings
-  }, [form.startValue, form.endValue, direction, categoryName])
+  }, [form.startValue, seriesEnd, direction, categoryName])
 
   // Error bloqueante: un operador contra el sentido de los valores produce objetivos
   // contradictorios ("reduce … to 30% or more"). "=" no tiene sentido y no choca.
   const operatorConflict = useMemo(() => {
     const start = Number(form.startValue) || 0
-    const end = Number(form.endValue) || 0
+    const end = Number(seriesEnd) || 0
     if (start === end) return null
     const valuesDirection = resolveDirectionFromValues(start, end, direction)
     const operatorDirection = resolveDirectionFromOperator(form.operatorSmartCriteria, valuesDirection)
@@ -300,9 +320,9 @@ export function GenerateObjectivesModal({
       OPERATOR_SMART_CRITERIA_OPTIONS.find((o) => o.value === form.operatorSmartCriteria)?.label ??
       form.operatorSmartCriteria
     return valuesDirection === "decrease"
-      ? `The values go from ${start} down to ${end}, a reduction, but "${operatorLabel}" sets a minimum. Use "<" or "<=" so each objective is a ceiling.`
-      : `The values go from ${start} up to ${end}, an increase, but "${operatorLabel}" sets a maximum. Use ">" or ">=" so each objective is a floor.`
-  }, [form.startValue, form.endValue, form.operatorSmartCriteria, direction])
+      ? `The values go from ${start} down to ${end}, a reduction, but "${operatorLabel}" sets a minimum. Use "At or below (≤)" or "Below (<)" so each objective is a ceiling.`
+      : `The values go from ${start} up to ${end}, an increase, but "${operatorLabel}" sets a maximum. Use "At or above (≥)" or "Above (>)" so each objective is a floor.`
+  }, [form.startValue, seriesEnd, form.operatorSmartCriteria, direction])
 
   const update = useCallback(
     <K extends keyof GenerateFormState>(field: K, value: GenerateFormState[K]) => {
@@ -398,6 +418,9 @@ export function GenerateObjectivesModal({
   }, [periodMap, periodSelectOptions])
 
   const isPercentType = resolveCriteriaUnitKind(dataCollectionTypeName) === "percent"
+  // Time sampling: what the % is made of, next to every value ("% of intervals")
+  const procedure = resolveTimeSamplingProcedure(dataCollectionTypeName)
+  const valueSuffix = procedure ? timeSamplingAxisTitle(procedure) : isPercentType ? "%" : undefined
   const isDecrease = effectiveDirection === "decrease"
 
   // El modo porcentual toma su tajada del baseline al reducir y de la meta al adquirir;
@@ -416,7 +439,7 @@ export function GenerateObjectivesModal({
   const baselineHint = useMemo(() => {
     if (!latestBaseline) return null
     const periodLabel = latestBaseline.periodCatalogId
-      ? resolvedPeriodMap.get(latestBaseline.periodCatalogId)?.toLowerCase()
+      ? singularPeriodUnit(resolvedPeriodMap.get(latestBaseline.periodCatalogId)) || undefined
       : undefined
     let dateLabel = ""
     if (latestBaseline.date) {
@@ -553,6 +576,15 @@ export function GenerateObjectivesModal({
       onOpenChange={(next) => { if (!next) requestClose() }}
       title={editMode ? "Edit All Objectives" : "Generate Objectives"}
       titleAccessory={
+        <span className="inline-flex flex-wrap items-center gap-1.5">
+        {procedure && (
+          <span
+            className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-medium tracking-wide text-sky-700"
+            title="Measurement procedure of this item"
+          >
+            {timeSamplingProcedureLabel(procedure)}
+          </span>
+        )}
         <span
           className={cn(
             "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium tracking-wide",
@@ -567,6 +599,7 @@ export function GenerateObjectivesModal({
             <TrendingUp className="h-3.5 w-3.5" />
           )}
           {isDecrease ? "Reduction series" : "Acquisition series"}
+        </span>
         </span>
       }
       description={
@@ -627,6 +660,7 @@ export function GenerateObjectivesModal({
               required
               hasError={!!fieldErrors.startValue}
               clearZeroOnFocus
+              suffix={valueSuffix}
             />
             {baselineHint && (
               <p className="text-xs text-slate-500 leading-snug px-1">{baselineHint}</p>
@@ -635,12 +669,16 @@ export function GenerateObjectivesModal({
           <FloatingInput
             label="End Value (Goal)"
             value={form.endValue}
-            onChange={(v) => update("endValue", v.replace(/[^0-9.]/g, ""))}
+            onChange={(v) => {
+              setEndTouched(true)
+              update("endValue", v.replace(/[^0-9.]/g, ""))
+            }}
             onBlur={() => {}}
             inputMode="decimal"
             required
             hasError={!!fieldErrors.endValue}
             clearZeroOnFocus
+            suffix={valueSuffix}
           />
         </div>
 
@@ -655,6 +693,7 @@ export function GenerateObjectivesModal({
               required
               hasError={!!fieldErrors.amountToDecreaseIncrease}
               clearZeroOnFocus
+              suffix={isPercentType ? "%" : undefined}
             />
             {seriesNote && (
               <p className="text-xs text-slate-500 leading-snug px-1">{seriesNote}</p>

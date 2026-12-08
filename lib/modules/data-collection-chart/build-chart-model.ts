@@ -1,6 +1,7 @@
-import { differenceInCalendarDays } from "date-fns"
+import { differenceInCalendarDays, format } from "date-fns"
 import { environmentalChangeLabel } from "@/lib/constants/environmental-changes"
 import { getDateKey, parseLocalDate } from "@/lib/utils/date-key"
+import { ServicePlanValueType } from "@/lib/modules/service-plans/constants/service-plan-data-collection.enums"
 import {
   combineValues,
   evaluateObjective,
@@ -60,7 +61,7 @@ export function buildChartModel(input: ChartSeriesInput): ChartModel {
 
   const days = buildDayPoints(input)
   const columns = isAggregated
-    ? aggregateColumns(days, input, treatmentStart)
+    ? aggregateColumns(days, input)
     : dailyColumns(days, input)
 
   // Position of the column that holds a date (`undefined` when that date isn't drawn)
@@ -122,8 +123,13 @@ export function buildChartModel(input: ChartSeriesInput): ChartModel {
   // Percentages read the same in every view. Counts and durations are written "per day/week/
   // month", so their target only belongs to that view — even when the weekly value is an average
   const isPercentScale = metric.kind === "percentage" || metric.kind === "interval"
+  // A weekly/monthly Average is the mean of the sessions, not the count of the period the
+  // objective is written in ("≤ 54 per week"): the line would compare different things
+  const periodViewShowsTarget =
+    !!objectivePeriod && (objectivePeriod === "day" || metric.aggregation !== ServicePlanValueType.AVERAGE)
   const sameScale =
-    isPercentScale || (!!objectivePeriod && OBJECTIVE_PERIOD_INTERVAL[objectivePeriod] === interval)
+    isPercentScale ||
+    (periodViewShowsTarget && OBJECTIVE_PERIOD_INTERVAL[objectivePeriod!] === interval)
   // Percent scales carry the unit in the label: "Target ≤ 10% / week", never a bare "≤ 10"
   const valueUnit = isPercentScale ? "%" : ""
   const target = isComparable
@@ -141,7 +147,8 @@ export function buildChartModel(input: ChartSeriesInput): ChartModel {
     stoRanges,
     axisBreakX: findAxisBreakX(columns, rangeDays),
     target: sameScale ? target : null,
-    targetView: !sameScale && target ? objectivePeriod : null,
+    // Legend hint "Target line in Weekly view", only when that view really draws it
+    targetView: !sameScale && target && periodViewShowsTarget ? objectivePeriod : null,
     objectiveLabel:
       [
         objectiveStoLabel(activeObjective),
@@ -151,9 +158,12 @@ export function buildChartModel(input: ChartSeriesInput): ChartModel {
         .join(" · ") || null,
     evaluation,
     environmentalChanges: buildEnvironmentalChanges(days, (day) => {
-      const key = resolveChartPeriod(parseLocalDate(day.dateKey), interval, compact).key
-      const baselineX = day.baselineValue != null ? xByKey.get(baselineColumnKey(key)) : undefined
-      return baselineX ?? xByKey.get(key)
+      // A baseline day's notes sit on its own column, unless that day also has a collected value
+      const baselineX =
+        isAggregated && day.baselineValue != null && day.value == null
+          ? xByKey.get(baselineColumnKey(day.dateKey))
+          : undefined
+      return baselineX ?? xByKey.get(resolveChartPeriod(parseLocalDate(day.dateKey), interval, compact).key)
     }),
     trend,
     unplottedDateKeys: days.filter((d) => d.unplotted && rangeKeys.has(d.dateKey)).map((d) => d.dateKey),
@@ -242,8 +252,14 @@ function dailyColumns(days: DayPoint[], input: ChartSeriesInput): ChartColumn[] 
     })
 }
 
-function aggregateColumns(days: DayPoint[], input: ChartSeriesInput, treatmentStart: Date | null): ChartColumn[] {
+/**
+ * Weekly/monthly views combine the collected days of each period. Baselines are not combined:
+ * each configured baseline keeps its own column, date and value, exactly as in the daily view,
+ * so changing the view or the range never moves or recalculates the baseline.
+ */
+function aggregateColumns(days: DayPoint[], input: ChartSeriesInput): ChartColumn[] {
   const periodOf = (date: Date) => resolveChartPeriod(date, input.interval, input.compact)
+  const rangeKeys = new Set(input.rangeDays.map(getDateKey))
   const groups = new Map<string, DayPoint[]>()
   for (const day of days) {
     const { key } = periodOf(parseLocalDate(day.dateKey))
@@ -251,43 +267,50 @@ function aggregateColumns(days: DayPoint[], input: ChartSeriesInput, treatmentSt
     if (group) group.push(day)
     else groups.set(key, [day])
   }
-  const treatmentKey = treatmentStart ? periodOf(treatmentStart).key : null
 
   // Days arrive sorted, so the groups are already chronological
-  const columns = [...groups].flatMap(([key, group]) => {
+  const columns = [...groups].flatMap(([, group]) => {
     const period = periodOf(parseLocalDate(group[0].dateKey))
-    const baselineDays = group.filter((d) => d.baselineValue != null)
-    const startsTreatment = key === treatmentKey || group.some((d) => d.value != null)
-
-    if (baselineDays.length === 0 || !startsTreatment) return [aggregateColumn(period, group, input)]
-
-    // The period holds both phases: the baseline gets its own column, so the phase line can
-    // sit between them instead of after data that already belongs to treatment
-    const treatmentDays = group.map((d) => ({ ...d, baselineValue: null }))
-    return [
-      aggregateColumn(
-        { key: baselineColumnKey(key), label: `BL ${period.label}`, title: `Baseline · ${period.title}` },
-        baselineDays.map((d) => ({ ...d, value: null })),
-        input,
-      ),
-      aggregateColumn(
-        period,
-        treatmentDays.map((d) => (baselineDays.some((b) => b.dateKey === d.dateKey) ? { ...d, notes: [] } : d)),
-        input,
-      ),
-    ]
+    const baselineColumns = group
+      .filter((d) => d.baselineValue != null)
+      .map((d) => baselineDayColumn(d, input, rangeKeys))
+    // A period only made of baselines outside the range has nothing else to draw
+    const treatmentDays = group
+      .filter((d) => rangeKeys.has(d.dateKey) || d.value != null)
+      .map((d) => (d.baselineValue != null ? { ...d, baselineValue: null, notes: d.value == null ? [] : d.notes } : d))
+    if (treatmentDays.length === 0) return baselineColumns
+    // The baselines go first, so the phase line can sit between them and the treatment
+    return [...baselineColumns, aggregateColumn(period, treatmentDays, input)]
   })
 
   return columns.map((column, x) => ({ ...column, x }))
 }
 
-function baselineColumnKey(periodKey: string): string {
-  return `${periodKey}#baseline`
+/** A configured baseline drawn on its own day, with its own value */
+function baselineDayColumn(day: DayPoint, input: ChartSeriesInput, rangeKeys: Set<string>): Omit<ChartColumn, "x"> {
+  const date = parseLocalDate(day.dateKey)
+  const label = format(date, input.compact ? "MM/dd" : "MM/dd/yyyy")
+  return {
+    key: baselineColumnKey(day.dateKey),
+    label: `BL ${label}`,
+    title: `Baseline · ${format(date, "EEEE, MMM dd yyyy")}`,
+    span: { from: day.dateKey, to: day.dateKey },
+    partial: false,
+    value: null,
+    baselineValue: day.baselineValue,
+    sessions: 0,
+    collected: null,
+    // The day's collected note goes with the treatment column when there is a value that day
+    notes: day.value != null && rangeKeys.has(day.dateKey) ? [] : day.notes,
+  }
+}
+
+function baselineColumnKey(dateKey: string): string {
+  return `${dateKey}#baseline`
 }
 
 function aggregateColumn(period: ChartPeriod, group: DayPoint[], input: ChartSeriesInput): Omit<ChartColumn, "x"> {
   const collected = group.filter((d) => d.value != null)
-  const baselineValues = group.flatMap((d) => (d.baselineValue == null ? [] : [d.baselineValue]))
   const from = group[0].dateKey
   const to = group[group.length - 1].dateKey
   return {
@@ -295,7 +318,8 @@ function aggregateColumn(period: ChartPeriod, group: DayPoint[], input: ChartSer
     span: { from, to },
     partial: collected.length > 0 && isPartialPeriod(from, input),
     value: combineValues(collected.map((d) => d.value!), input.metric.aggregation),
-    baselineValue: combineValues(baselineValues, input.metric.aggregation),
+    // Baselines have their own columns (baselineDayColumn)
+    baselineValue: null,
     sessions: collected.length,
     collected:
       collected.length > 0
@@ -343,9 +367,17 @@ function buildTarget(
   const rangeEnd = rangeDays[rangeDays.length - 1]
   if (rangeEnd && parseLocalDate(objective.startDate).getTime() > rangeEnd.getTime()) return null
 
+  // The line starts with the objective; when its start isn't drawn, at the first treatment
+  // column after it. Never over the baseline
+  const start = objective.startDate.slice(0, 10)
+  const fromX =
+    xForDate(objective.startDate) ??
+    columns.find((c) => c.span.to >= start && !(c.baselineValue != null && c.value == null))?.x
+  if (fromX === undefined) return null
+
   return {
     value,
-    fromX: xForDate(objective.startDate) ?? columns[0].x,
+    fromX,
     toX: columns[columns.length - 1].x,
     label: period ? `Target ${label} / ${period}` : `Target ${label}`,
     shortLabel: label,

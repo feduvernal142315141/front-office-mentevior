@@ -34,13 +34,23 @@ export enum OperatorSmartCriteria {
   LTE = "LTE",
 }
 
+/** Read as words in the selects ("At or below (≤)"), not as bare symbols */
 export const OPERATOR_SMART_CRITERIA_OPTIONS: { value: string; label: string }[] = [
-  { value: OperatorSmartCriteria.GT, label: ">" },
-  { value: OperatorSmartCriteria.GTE, label: ">=" },
-  { value: OperatorSmartCriteria.EQ, label: "=" },
-  { value: OperatorSmartCriteria.LT, label: "<" },
-  { value: OperatorSmartCriteria.LTE, label: "<=" },
+  { value: OperatorSmartCriteria.GTE, label: "At or above (≥)" },
+  { value: OperatorSmartCriteria.GT, label: "Above (>)" },
+  { value: OperatorSmartCriteria.EQ, label: "Equal to (=)" },
+  { value: OperatorSmartCriteria.LT, label: "Below (<)" },
+  { value: OperatorSmartCriteria.LTE, label: "At or below (≤)" },
 ]
+
+/** Operator in a sentence: "at or below 20" */
+export const OPERATOR_SMART_CRITERIA_PHRASE: Record<string, string> = {
+  [OperatorSmartCriteria.GTE]: "at or above",
+  [OperatorSmartCriteria.GT]: "above",
+  [OperatorSmartCriteria.EQ]: "equal to",
+  [OperatorSmartCriteria.LT]: "below",
+  [OperatorSmartCriteria.LTE]: "at or below",
+}
 
 export type ObjectiveStatus = "not_started" | "in_progress" | "mastered"
 

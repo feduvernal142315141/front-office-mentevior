@@ -50,6 +50,24 @@ const PROCEDURE_NAMES: Record<TimeSamplingProcedure, string> = {
   MOMENTARY_TIME_SAMPLING: "momentary time sampling",
 }
 
+/**
+ * Momentary time sampling looks at single moments, not at whole intervals: its fields read
+ * "Sample every" and "Moments per session". Interval recording keeps the interval names.
+ */
+export function timeSamplingFieldLabels(typeName: string | null | undefined): {
+  intervalLength: string
+  recordings: string
+} {
+  return resolveTimeSamplingProcedure(typeName) === "MOMENTARY_TIME_SAMPLING"
+    ? { intervalLength: "Sample every", recordings: "Moments per session" }
+    : { intervalLength: "Interval length", recordings: "Suggested number of recordings" }
+}
+
+/** Title-cased procedure name for labels: "Partial Interval Recording" */
+export function timeSamplingProcedureLabel(procedure: TimeSamplingProcedure): string {
+  return PROCEDURE_NAMES[procedure].replace(/\b\w/g, (c) => c.toUpperCase())
+}
+
 const UNIT_NOUNS: Record<string, string> = {
   SECONDS: "second",
   MINUTES: "minute",
