@@ -166,7 +166,7 @@ export function useAssessmentsTable() {
             const message = error instanceof Error ? error.message : "Failed to lock assessment"
             // AlertProvider closes the confirmation after this callback resolves, so
             // open the validation alert after that close has completed.
-            window.setTimeout(() => alert.error("Assessment could not be locked", message), 0)
+            window.setTimeout(() => alert.error(message), 0)
           } finally {
             finish()
           }
