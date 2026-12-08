@@ -163,7 +163,10 @@ export function useAssessmentsTable() {
             toast.success("Assessment locked")
             await refetch()
           } catch (error) {
-            toast.error(error instanceof Error ? error.message : "Failed to lock assessment")
+            const message = error instanceof Error ? error.message : "Failed to lock assessment"
+            // AlertProvider closes the confirmation after this callback resolves, so
+            // open the validation alert after that close has completed.
+            window.setTimeout(() => alert.error("Assessment could not be locked", message), 0)
           } finally {
             finish()
           }
