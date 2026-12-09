@@ -101,3 +101,30 @@ describe("target line of a weekly objective", () => {
     }
   })
 })
+
+describe("the range only filters the treatment", () => {
+  const dates = (model: ReturnType<typeof buildChartModel>) => model.columns.map((c) => c.span.from)
+
+  it("days of the range before the treatment starts leave no gap after the baselines", () => {
+    // STO#1 starts 07/26; the range starts a week earlier
+    const daily = buildChartModel(input(ChartInterval.DAILY, "2026-07-19", "2026-08-01"))
+    expect(dates(daily)).toEqual(["2026-07-15", "2026-07-16", "2026-07-17", "2026-07-26", "2026-07-28", "2026-07-29", "2026-07-30", "2026-07-31", "2026-08-01"])
+    // The Treatment line sits right after the last baseline
+    expect(daily.treatmentLineX).toBeGreaterThan(2)
+    expect(daily.treatmentLineX).toBeLessThanOrEqual(3)
+  })
+
+  it("weekly and monthly don't draw empty periods before the treatment either", () => {
+    for (const interval of [ChartInterval.WEEKLY, ChartInterval.MONTHLY]) {
+      const model = buildChartModel(input(interval, "2026-06-01", "2026-08-08"))
+      const treatment = model.columns.filter((c) => c.baselineValue == null)
+      expect(treatment.every((c) => c.span.to >= "2026-07-26")).toBe(true)
+    }
+  })
+
+  it("a value saved before the treatment start is still drawn", () => {
+    const model = buildChartModel({ ...input(ChartInterval.DAILY, "2026-07-19", "2026-07-27"), records: [{ date: "2026-07-20", value: 7 }] })
+    expect(model.columns.find((c) => c.span.from === "2026-07-20")?.value).toBe(7)
+    expect(dates(model)).not.toContain("2026-07-21")
+  })
+})

@@ -20,14 +20,7 @@ import type { EnvironmentalChangesDisplay } from "@/lib/types/data-collection.ty
 import { ChartPointShape } from "./ChartPointShape"
 import { ChartTooltip } from "./ChartTooltip"
 import { FixedYAxis } from "./FixedYAxis"
-import {
-  renderAxisBreak,
-  renderEnvChangeMarkers,
-  renderPhaseMarkers,
-  renderTargetLine,
-  pillHeadroom,
-  targetLabelWidth,
-} from "./markers"
+import { renderEnvChangeMarkers, renderPhaseMarkers, pillHeadroom } from "./markers"
 import { useIsPrintingChart } from "./print-layout"
 
 /** Empty columns left visible after the newest datapoint when a scrolling chart opens */
@@ -46,7 +39,7 @@ interface ChartPlotProps {
 
 export function ChartPlot({ model, metric, appearance, environmentalChanges, compact }: ChartPlotProps) {
   const { columns, isAggregated } = model
-  const { series, baseline, xAxis, yAxis, target } = appearance
+  const { series, baseline, xAxis, yAxis } = appearance
   const count = columns.length
 
   const xDomain = useMemo<[number, number]>(() => {
@@ -59,7 +52,6 @@ export function ChartPlot({ model, metric, appearance, environmentalChanges, com
 
   const scale = useMemo(() => {
     const values = columns.flatMap((c) => [c.value, c.baselineValue].filter((v): v is number => v != null))
-    if (model.target && target.showLine) values.push(model.target.value)
     return resolveYScale({
       values,
       fixedDomain: metric.fixedDomain,
@@ -67,7 +59,7 @@ export function ChartPlot({ model, metric, appearance, environmentalChanges, com
       suggestedMax: yAxis.suggestedMax,
       fallbackMax: metric.kind === "rate" ? 5 : 20,
     })
-  }, [columns, model.target, target.showLine, metric, yAxis.suggestedMin, yAxis.suggestedMax])
+  }, [columns, metric, yAxis.suggestedMin, yAxis.suggestedMax])
 
   const formatTick = (v: number) => (metric.valueSuffix === "%" ? `${v}%` : String(v))
   const yAxisWidth = Math.max(36, ...scale.ticks.map((t) => formatTick(t).length * 7 + 14))
@@ -151,17 +143,9 @@ export function ChartPlot({ model, metric, appearance, environmentalChanges, com
   const height = (compact ? 200 : 260) + xTitleHeight + pillHeadroom(hasChangeLabels) - 14
   const xAxisHeight = (isAggregated ? 40 : compact ? 56 : 70) + xTitleHeight
 
-  const targetLabel =
-    model.target && target.showLine && target.showLabel
-      ? {
-          text: compact ? model.target.shortLabel : model.target.label,
-          placement: yAxis.onRight ? ("inside" as const) : ("outside" as const),
-        }
-      : null
-  const labelGutter = targetLabel?.placement === "outside" ? targetLabelWidth(targetLabel.text) : 0
   const margin = {
     top: pillHeadroom(hasChangeLabels) + (xAxis.onTop ? 4 : 0),
-    right: (yAxis.onRight ? 0 : 10) + labelGutter,
+    right: yAxis.onRight ? 0 : 10,
     bottom: xAxis.onTop ? 14 : 5,
     left: yAxis.onRight ? 10 : 0,
   }
@@ -240,8 +224,6 @@ export function ChartPlot({ model, metric, appearance, environmentalChanges, com
 
           {renderEnvChangeMarkers(model, environmentalChanges)}
           {renderPhaseMarkers(model, hasChangeLabels)}
-          {renderTargetLine(model, target, xDomain[0], targetLabel)}
-          {renderAxisBreak(model)}
           {trendSegment && (
             <ReferenceLine segment={trendSegment} stroke={series.trendlineColor!} strokeWidth={1.5} />
           )}

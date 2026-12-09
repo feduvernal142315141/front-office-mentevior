@@ -6,7 +6,6 @@ import { DEFAULT_ENVIRONMENTAL_CHANGES } from "@/lib/constants/environmental-cha
 import { ChartInterval } from "@/lib/modules/service-plans/constants/chart.constants"
 import { ServicePlanValueType } from "@/lib/modules/service-plans/constants/service-plan-data-collection.enums"
 import type { ChartAppearance } from "@/lib/modules/data-collection-chart/appearance"
-import { OBJECTIVE_PERIOD_INTERVAL } from "@/lib/modules/data-collection-chart/evaluation"
 import type { ChartMetric, ChartModel } from "@/lib/modules/data-collection-chart/types"
 import type { EnvironmentalChangesDisplay } from "@/lib/types/data-collection.types"
 import { TREATMENT_NOT_STARTED_MESSAGE } from "@/lib/modules/data-collection-chart/treatment"
@@ -75,19 +74,6 @@ export function DataCollectionChart({
             <LegendItem label={metric.seriesLabel}>
               <div className="h-0.5 w-5 rounded-full" style={{ backgroundColor: appearance.series.color }} />
             </LegendItem>
-            {model.target && appearance.target.showLine && (
-              <LegendItem label="Target">
-                <div
-                  className={cn("h-0 w-5 border-t-2", appearance.target.dashed && "border-dashed")}
-                  style={{ borderColor: appearance.target.color }}
-                />
-              </LegendItem>
-            )}
-            {model.targetView && appearance.target.showLine && (
-              <span className="text-xs text-slate-400">
-                Target line in {INTERVAL_LABELS[OBJECTIVE_PERIOD_INTERVAL[model.targetView]] ?? "Daily"} view
-              </span>
-            )}
             {model.phaseLineXs.length > 0 && (
               <LegendItem label="STO phase">
                 <div className="h-4 w-0 border-l-2 border-dashed" style={{ borderColor: PHASE_COLOR }} />
