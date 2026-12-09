@@ -154,7 +154,7 @@ export function DuplicateAppointmentModal({
               <div>
                 <p className="text-xs text-gray-500">Original Time</p>
                 <p className="text-sm font-medium text-gray-900">
-                  {format(originalStart, "HH:mm")} - {format(parseISO(appointment.endsAt), "HH:mm")}
+                  {format(originalStart, "h:mm a")} - {format(parseISO(appointment.endsAt), "h:mm a")}
                 </p>
               </div>
             </div>
@@ -191,7 +191,7 @@ export function DuplicateAppointmentModal({
                 htmlFor="keepSameTime"
                 className="text-sm font-medium text-gray-700 cursor-pointer"
               >
-                Keep same time ({format(originalStart, "HH:mm")})
+                Keep same time ({format(originalStart, "h:mm a")})
               </label>
             </div>
 

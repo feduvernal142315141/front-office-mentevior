@@ -541,8 +541,9 @@ export function WeekCalendar({
                     style={{ height: SLOT_HEIGHT }}
                   >
 
-                    <div className="text-xs text-gray-400 font-medium pt-1 text-right pr-2">
-                      {hour}:00
+                    {/* Formato de 12 horas (EE. UU.): "1 PM", no "13:00" */}
+                    <div className="whitespace-nowrap text-xs text-gray-400 font-medium pt-1 text-right pr-2">
+                      {format(new Date(2000, 0, 1, hour), "h a")}
                     </div>
 
                     {displayDays.map((_, dayIndex) => (
