@@ -1,4 +1,5 @@
 import type {
+  DashboardPeriod,
   DashboardScope,
   DashboardSummary,
   ExpiringItem,
@@ -114,8 +115,12 @@ const DEFAULT_SUMMARY: DashboardSummary = {
       CLIENT_DOCUMENT: EXPIRING_ITEMS.filter((i) => i.kind === "CLIENT_DOCUMENT").length,
       HR_DOCUMENT: EXPIRING_ITEMS.filter((i) => i.kind === "HR_DOCUMENT").length,
     },
+    clientDocumentsPending: 4,
   },
   kpis: {
+    scheduledSessions: { value: 128, deltaPercent: 12, deltaDirection: "up", higherIsBetter: true },
+    completedSessions: { value: 110, deltaPercent: 4, deltaDirection: "up", higherIsBetter: true },
+    activeClients: { value: 42, deltaPercent: 5, deltaDirection: "up", higherIsBetter: true },
     sessionsThisWeek: {
       value: 128,
       deltaPercent: 12.4,
@@ -210,7 +215,10 @@ export function readMockScenario(): MockScenario {
   return requested === "error" ? "error" : "default"
 }
 
-export async function fetchDashboardSummaryMock(_scope?: DashboardScope): Promise<DashboardSummary> {
+export async function fetchDashboardSummaryMock(
+  _scope?: DashboardScope,
+  period?: DashboardPeriod,
+): Promise<DashboardSummary> {
   const scenario = readMockScenario()
 
   await new Promise((resolve) => setTimeout(resolve, MOCK_LATENCY_MS))
@@ -219,5 +227,6 @@ export async function fetchDashboardSummaryMock(_scope?: DashboardScope): Promis
     throw new Error("Mock error scenario: the dashboard service is unavailable")
   }
 
-  return SCENARIOS[scenario]
+  // Igual que hará el backend: devuelve el rango que aplicó
+  return period ? { ...SCENARIOS[scenario], period } : SCENARIOS[scenario]
 }

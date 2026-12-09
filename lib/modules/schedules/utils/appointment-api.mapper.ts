@@ -228,6 +228,7 @@ export function fromApiAppointment(api: ApiAppointmentItem): Appointment {
     placeOfServiceAddressId: api.clientAddressId,
     clientAddressId: api.clientAddressId,
     addressLabel,
+    placeOfServiceName: api.placeOfServiceName?.trim() || undefined,
     providerName: api.providerName,
     billingCodeId: api.billingCodeId,
     billingCodeIds: api.billingCodeId ? [api.billingCodeId] : [],

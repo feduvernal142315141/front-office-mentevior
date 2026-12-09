@@ -256,6 +256,12 @@ export function normalizeDashboardSummary(payload: unknown): DashboardSummary {
     generatedAt: toText(root.generatedAt) ?? new Date().toISOString(),
   }
 
+  if (isObject(root.period)) {
+    const startDate = toText(root.period.startDate)
+    const endDate = toText(root.period.endDate)
+    if (startDate && endDate) summary.period = { startDate, endDate }
+  }
+
   if (isObject(root.actionCenter)) {
     const byKindRaw = isObject(root.actionCenter.byKind) ? root.actionCenter.byKind : {}
     const byKind: Partial<Record<ExpiringKind, number>> = {}
@@ -270,11 +276,15 @@ export function normalizeDashboardSummary(payload: unknown): DashboardSummary {
       total: toInt(root.actionCenter.total),
       criticalCount: toInt(root.actionCenter.criticalCount),
       byKind,
+      clientDocumentsPending: toCount(root.actionCenter.clientDocumentsPending),
     }
   }
 
   if (isObject(root.kpis)) {
     const kpis = {
+      scheduledSessions: normalizeKpi(root.kpis.scheduledSessions),
+      completedSessions: normalizeKpi(root.kpis.completedSessions),
+      activeClients: normalizeKpi(root.kpis.activeClients),
       sessionsThisWeek: normalizeKpi(root.kpis.sessionsThisWeek),
       // Llega como número pelado, no como objeto de KPI
       notesPendingSignature: toCount(root.kpis.notesPendingSignature),
