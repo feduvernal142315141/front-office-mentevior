@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Edit2, Eye, Sliders } from "lucide-react"
+import { Edit2, Eye, FilePen } from "lucide-react"
 import type { CustomTableColumn } from "@/components/custom/CustomTable"
 import { AuditActionButton } from "@/components/custom/AuditActionButton"
 import type { ClientListItem } from "@/lib/types/client.types"
@@ -251,7 +251,7 @@ export function useClientsTable(): UseClientsTableReturn {
                 title={configurationActionLabel}
                 aria-label={configurationActionLabel}
               >
-                <Sliders className="w-4 h-4 text-blue-600 group-hover/config:text-blue-700 transition-colors duration-200" />
+                <FilePen className="w-4 h-4 text-blue-600 group-hover/config:text-blue-700 transition-colors duration-200" />
               </button>
             )}
             {canOpenProfile && (

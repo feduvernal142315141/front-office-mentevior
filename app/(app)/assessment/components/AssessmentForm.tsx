@@ -307,7 +307,25 @@ export function AssessmentForm({
       if (!assessmentId || isChangingStatus) return
       if (!hasAssessmentLockSignatures(formData)) {
         setShowSignatureErrors(true)
-        toast.error(ASSESSMENT_LOCK_SIGNATURE_ERROR)
+        toast.error(ASSESSMENT_LOCK_SIGNATURE_ERROR, {
+          onDismiss: () => {
+            window.setTimeout(() => {
+              const signatures = document.getElementById("assessment-signatures")
+              if (!signatures) return
+              const scrollContainer = document.getElementById("main-scroll")
+              if (scrollContainer) {
+                const elementRect = signatures.getBoundingClientRect()
+                const containerRect = scrollContainer.getBoundingClientRect()
+                scrollContainer.scrollTo({
+                  top: elementRect.top - containerRect.top + scrollContainer.scrollTop - 100,
+                  behavior: "smooth",
+                })
+              } else {
+                signatures.scrollIntoView({ behavior: "smooth", block: "center" })
+              }
+            }, 50)
+          },
+        })
         return
       }
       alert.confirm({
