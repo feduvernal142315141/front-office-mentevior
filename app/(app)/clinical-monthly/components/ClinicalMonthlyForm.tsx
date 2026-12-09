@@ -22,8 +22,9 @@ import { PermissionModule } from "@/lib/utils/permissions-new"
 import { ClinicalMonthlySignature } from "./ClinicalMonthlySignature"
 
 interface ClinicalMonthlyFormProps {
-  /** Presente al editar un reporte existente */
+  /** Presente al abrir un reporte existente */
   clinicalMonthlyId?: string
+  readOnly?: boolean
 }
 
 /**
@@ -32,7 +33,7 @@ interface ClinicalMonthlyFormProps {
  * comentario único. Los textos por item se retiraron —ver
  * `docs/clinical-monthly-summary-backend.md`.
  */
-export function ClinicalMonthlyForm({ clinicalMonthlyId }: ClinicalMonthlyFormProps) {
+export function ClinicalMonthlyForm({ clinicalMonthlyId, readOnly = false }: ClinicalMonthlyFormProps) {
   const router = useRouter()
   const { user } = useAuth()
   const { create, edit } = usePermission()
@@ -51,17 +52,22 @@ export function ClinicalMonthlyForm({ clinicalMonthlyId }: ClinicalMonthlyFormPr
   const { clients, isLoading: clientsLoading } = useClientsByLoggedUser({ page: 0, pageSize: 200 })
   const { save, clinicalMonthlyId: persistedId, isSaving } = useSaveClinicalMonthly({ clinicalMonthlyId })
   const isEditing = !!persistedId
-  const canPersist = isEditing ? edit(PermissionModule.CLINICAL_MONTHLY) : create(PermissionModule.CLINICAL_MONTHLY)
+  const canPersist = !readOnly && (isEditing
+    ? edit(PermissionModule.CLINICAL_MONTHLY)
+    : create(PermissionModule.CLINICAL_MONTHLY))
   const { clinicalMonthly, isLoading: detailLoading, error: detailError, refetch } = useClinicalMonthlyById(persistedId)
   const hasUnsavedChanges = !!clinicalMonthly && (
     reportMonth !== parseReportMonth(clinicalMonthly.startMonthYear)
     || summary.trim() !== (clinicalMonthly.summary ?? "").trim()
   )
 
-  const clientOptions = useMemo(
-    () => clients.filter((c) => c.fullName).map((c) => ({ value: c.id, label: c.fullName })),
-    [clients],
-  )
+  const canPreviewSaved = !!clinicalMonthly && (readOnly || !hasUnsavedChanges)
+  const clientOptions = useMemo(() => {
+    if (readOnly && clinicalMonthly) {
+      return [{ value: clinicalMonthly.clientId, label: clinicalMonthly.clientName || clinicalMonthly.recipientName }]
+    }
+    return clients.filter((c) => c.fullName).map((c) => ({ value: c.id, label: c.fullName }))
+  }, [clients, clinicalMonthly, readOnly])
 
   // Precarga al editar
   useEffect(() => {
@@ -128,13 +134,13 @@ export function ClinicalMonthlyForm({ clinicalMonthlyId }: ClinicalMonthlyFormPr
 
   // Un reporte guardado se puede revisar sin mutarlo ni invalidar su firma.
   const handlePreview = useCallback(async () => {
-    if (persistedId && clinicalMonthly && !hasUnsavedChanges) {
+    if (persistedId && canPreviewSaved) {
       setPreviewId(persistedId)
       return
     }
     const id = await persist()
     if (id) setPreviewId(id)
-  }, [clinicalMonthly, hasUnsavedChanges, persist, persistedId])
+  }, [canPreviewSaved, persist, persistedId])
 
   const handleCoSignature = async () => {
     if (!persistedId || !clinicalMonthly?.canSign || !clinicalMonthly.signatureContentHash
@@ -164,7 +170,7 @@ export function ClinicalMonthlyForm({ clinicalMonthlyId }: ClinicalMonthlyFormPr
   // Crear o guardar cambios exige cliente, período y la firma del autor.
   const canSave = !!clientId && hasMonth && (isEditing || !!creatorSign)
     && !isBusy && canPersist && (!isEditing || !!clinicalMonthly)
-  const canPreview = !isBusy && ((!!clinicalMonthly && !hasUnsavedChanges) || canSave)
+  const canPreview = !isBusy && (canPreviewSaved || canSave)
 
   if (isEditing && detailLoading) {
     return (
@@ -197,7 +203,7 @@ export function ClinicalMonthlyForm({ clinicalMonthlyId }: ClinicalMonthlyFormPr
           className="gap-2 flex items-center"
         >
           <FileDown className="h-4 w-4" />
-          {clinicalMonthly && !hasUnsavedChanges ? "Preview PDF" : "Save & Preview PDF"}
+          {canPreviewSaved ? "Preview PDF" : "Save & Preview PDF"}
         </Button>
       </div>
 
@@ -307,7 +313,7 @@ export function ClinicalMonthlyForm({ clinicalMonthlyId }: ClinicalMonthlyFormPr
             setCreatorSign(value)
             if (value) setSignatureError(false)
           }}
-          disabled={isEditing || isBusy || !user?.id}
+          disabled={isEditing || isBusy || !canPersist || !user?.id}
           hasError={signatureError}
         />
       </Section>
@@ -333,7 +339,7 @@ export function ClinicalMonthlyForm({ clinicalMonthlyId }: ClinicalMonthlyFormPr
             {clinicalMonthly.coSignerSignedAt && hasUnsavedChanges && (
               <p className="text-sm text-amber-700">Saving changes will require the other provider to sign again.</p>
             )}
-            {clinicalMonthly.canSign && (
+            {clinicalMonthly.canSign && canPersist && (
               <div className="space-y-2">
                 {hasUnsavedChanges && (
                   <p className="text-sm text-amber-700">Save or discard your changes before signing the report.</p>

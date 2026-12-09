@@ -6,7 +6,7 @@ import { format } from "date-fns"
 import { Calendar, Edit2, Eye, FileDown, Trash2 } from "lucide-react"
 import type { CustomTableColumn } from "@/components/custom/CustomTable"
 import { usePermission } from "@/lib/hooks/use-permission"
-import { PermissionModule } from "@/lib/utils/permissions-new"
+import { PermissionAction, PermissionModule } from "@/lib/utils/permissions-new"
 import type { ClinicalMonthlyListItem, ClinicalMonthlyStatus } from "@/lib/types/clinical-monthly.types"
 import { useClinicalMonthlies } from "@/lib/modules/clinical-monthly/hooks/use-clinical-monthlies"
 import { useClientsByLoggedUser } from "@/lib/modules/clients/hooks/use-clients-by-logged-user"
@@ -63,7 +63,7 @@ export function useClinicalMonthlyTable() {
   // el control real lo tiene que hacer el backend.
   const canCreate = permission.create(PermissionModule.CLINICAL_MONTHLY)
   const canEdit = permission.edit(PermissionModule.CLINICAL_MONTHLY)
-  const canView = permission.view(PermissionModule.CLINICAL_MONTHLY)
+  const canView = permission.can(PermissionModule.CLINICAL_MONTHLY, PermissionAction.READ)
 
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
@@ -290,12 +290,12 @@ export function useClinicalMonthlyTable() {
           >
             <FileDown className="w-4 h-4 text-slate-600 group-hover/pdf:text-slate-800 transition-colors duration-200" />
           </button>
-          {canView && (
+          {(canEdit || canView) && (
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation()
-                router.push(`/clinical-monthly/${item.id}/edit`)
+                router.push(`/clinical-monthly/${item.id}/${canEdit ? "edit" : "view"}`)
               }}
               className={cn(
                 "group/edit relative h-9 w-9",
