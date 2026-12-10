@@ -44,7 +44,7 @@ import { PremiumDatePicker } from "@/components/custom/PremiumDatePicker"
 import { FloatingInput } from "@/components/custom/FloatingInput"
 import { FloatingNumberStepper } from "@/components/custom/FloatingNumberStepper"
 import { FloatingSelect } from "@/components/custom/FloatingSelect"
-import { FloatingTextarea } from "@/components/custom/FloatingTextarea"
+import { FloatingRichText } from "@/components/custom/FloatingRichText"
 import { FloatingTimePicker } from "@/components/custom/FloatingTimePicker"
 import { CollapsableSection } from "@/components/custom/CollapsableSection"
 import { FormBottomBar } from "@/components/custom/FormBottomBar"
@@ -521,7 +521,7 @@ export function AssessmentForm({
           <FieldError message={errors.housingMemberRelationshipCatalogIds} />
         </div>
         <div className="mt-4" data-field="housingInformation">
-          <FloatingTextarea
+          <FloatingRichText
             label="Housing and family information"
             value={formData.housingInformation}
             onChange={(v) => updateField("housingInformation", v)}
@@ -613,7 +613,7 @@ export function AssessmentForm({
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {ASSESSMENT_BACKGROUND_FIELDS.map(({ key, label }) => (
             <div key={key} data-field={key}>
-              <FloatingTextarea
+              <FloatingRichText
                 label={label}
                 value={formData[key]}
                 onChange={(v) => updateField(key, v)}
@@ -687,7 +687,7 @@ export function AssessmentForm({
             <FieldError message={errors.medicalHistoryTypeOfBirth} />
           </div>
           <div className="md:col-span-2" data-field="medicalHistoryReasonForReferral">
-            <FloatingTextarea
+            <FloatingRichText
               label="Reason for referral"
               value={formData.medicalHistoryReasonForReferral}
               onChange={(v) => updateField("medicalHistoryReasonForReferral", v)}
@@ -834,7 +834,7 @@ export function AssessmentForm({
         forceOpen={errors.medicalNecessity ? true : undefined}
       >
         <div data-field="medicalNecessity">
-          <FloatingTextarea
+          <FloatingRichText
             label="Medical Necessity Statement"
             value={formData.pdfTexts.medicalNecessity}
             onChange={(v) => updatePdfText("medicalNecessity", v)}

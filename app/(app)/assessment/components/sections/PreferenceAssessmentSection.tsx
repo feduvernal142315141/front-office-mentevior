@@ -4,7 +4,7 @@ import { useState } from "react"
 import { Pencil, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/custom/Button"
 import { CustomModal } from "@/components/custom/CustomModal"
-import { Textarea } from "@/components/ui/textarea"
+import { RichTextEditorLazy, RichTextViewer } from "@/components/rich-text"
 import type { AssessmentPreferenceRow } from "@/lib/types/assessment.types"
 
 const FIELDS: Array<{ key: keyof AssessmentPreferenceRow; label: string }> = [
@@ -71,7 +71,7 @@ export function PreferenceAssessmentSection({ rows, disabled, onAdd, onRemove, o
               <tr><td colSpan={6} className="px-6 py-8 text-center text-sm text-slate-500">No preference assessment records added.</td></tr>
             ) : rows.map((row, index) => (
               <tr key={index} className="group/row border-b border-slate-100/80 align-top transition-colors last:border-b-0 hover:bg-slate-50/50">
-                {FIELDS.map((field) => <td key={field.key} className="whitespace-pre-wrap border-r border-slate-100 px-6 py-4 text-sm text-slate-700 last:border-r-0">{row[field.key] || "—"}</td>)}
+                {FIELDS.map((field) => <td key={field.key} className="border-r border-slate-100 px-6 py-4 text-sm text-slate-700 last:border-r-0"><RichTextViewer value={row[field.key]} emptyText="—" /></td>)}
                 <td className="px-4 py-3"><div className="flex justify-center gap-1"><button type="button" onClick={() => openEdit(index)} disabled={disabled} className="rounded-lg p-2 text-[#037ECC] transition-colors hover:bg-sky-50 disabled:opacity-50" title="Edit record" aria-label="Edit record"><Pencil className="h-4 w-4" /></button><button type="button" onClick={() => onRemove(index)} disabled={disabled} className="rounded-lg p-2 text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50" title="Delete record" aria-label="Delete record"><Trash2 className="h-4 w-4" /></button></div></td>
               </tr>
             ))}
@@ -81,7 +81,7 @@ export function PreferenceAssessmentSection({ rows, disabled, onAdd, onRemove, o
 
       <CustomModal open={editingIndex !== -1} onOpenChange={(open) => !open && setEditingIndex(-1)} title={editingIndex === null ? "Add preference assessment record" : "Edit preference assessment record"} description="All fields are optional." maxWidthClassName="sm:max-w-[760px]">
         <div className="grid grid-cols-1 gap-4 p-6">
-          {FIELDS.map((field) => <label key={field.key} className="space-y-2 text-sm font-medium text-slate-700"><span>{field.label}</span><Textarea rows={4} value={draft[field.key]} onChange={(event) => setDraft((prev) => ({ ...prev, [field.key]: event.target.value }))} placeholder={`Enter ${field.label.toLowerCase()}`} /></label>)}
+          {FIELDS.map((field) => <RichTextEditorLazy key={field.key} variant="compact" features={{ counter: false }} label={field.label} minHeight={96} value={draft[field.key]} onChange={(html) => setDraft((prev) => ({ ...prev, [field.key]: html }))} placeholder={`Enter ${field.label.toLowerCase()}`} />)}
         </div>
         <div className="flex justify-end gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4"><Button type="button" variant="ghost" onClick={() => setEditingIndex(-1)}>Cancel</Button><Button type="button" onClick={save}>{editingIndex === null ? "Add record" : "Save changes"}</Button></div>
       </CustomModal>

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { RichTextViewer } from "@/components/rich-text"
 import { format } from "date-fns"
 import { CalendarX2, ChevronDown, Clock } from "lucide-react"
 import { FloatingSelect } from "@/components/custom/FloatingSelect"
@@ -151,9 +152,8 @@ export function SupervisionAppointmentsTable({
                     <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                       From the 97155 session note · read only
                     </p>
-                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
-                      {appointment.summary}
-                    </p>
+                    {/* La narrativa de la 97155 se escribe con el editor: puede venir en HTML */}
+                    <RichTextViewer value={appointment.summary} className="text-sm leading-relaxed text-slate-700" />
                   </div>
                 )}
               </div>

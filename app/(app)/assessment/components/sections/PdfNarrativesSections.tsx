@@ -2,7 +2,7 @@
 
 import { FileText } from "lucide-react"
 import { CollapsableSection } from "@/components/custom/CollapsableSection"
-import { FloatingTextarea } from "@/components/custom/FloatingTextarea"
+import { FloatingRichText } from "@/components/custom/FloatingRichText"
 import {
   ASSESSMENT_PDF_CONSENT_NARRATIVE,
   ASSESSMENT_PDF_GENERAL_NARRATIVES,
@@ -49,7 +49,7 @@ export function PdfNarrativesSections({
               <p className="mb-3 text-xs font-medium text-red-500">{errors[group.flagKey]}</p>
             )}
             {group.fields.map(({ key, label }) => (
-              <FloatingTextarea
+              <FloatingRichText
                 key={key}
                 label={label}
                 value={values[key]}
@@ -76,7 +76,7 @@ export function PdfNarrativesSections({
           forceOpen={errors[key] ? true : undefined}
         >
           <div data-field={key}>
-            <FloatingTextarea
+            <FloatingRichText
               label={label}
               value={values[key]}
               onChange={(v) => onUpdate(key, v)}
@@ -110,7 +110,7 @@ export function PdfConsentSection({
       forceOpen={errors[key] ? true : undefined}
     >
       <div data-field={key}>
-        <FloatingTextarea
+        <FloatingRichText
           label={label}
           value={values[key]}
           onChange={(value) => onUpdate(key, value)}

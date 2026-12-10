@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { isRichTextEmpty } from "@/components/rich-text/core/serialize"
 import { toast } from "sonner"
 import { findAssessmentValidationTarget } from "./assessment-validation-target"
 import { hasServicePlanChanges, SERVICE_PLAN_CHANGE_WARNING } from "./assessment-service-plan-changes"
@@ -567,11 +568,11 @@ export function validateAssessmentForm(
     if (formData.housingMemberRelationshipCatalogIds.length === 0) {
       newErrors.housingMemberRelationshipCatalogIds = "Select at least one household member relationship"
     }
-    if (!formData.housingInformation.trim()) newErrors.housingInformation = required
+    if (isRichTextEmpty(formData.housingInformation)) newErrors.housingInformation = required
   }
 
   if (sectionBlocksSave(flags, "showMedicalHistory")) {
-    if (!formData.medicalHistoryReasonForReferral.trim()) newErrors.medicalHistoryReasonForReferral = required
+    if (isRichTextEmpty(formData.medicalHistoryReasonForReferral)) newErrors.medicalHistoryReasonForReferral = required
     if (!formData.medicalHistoryTypeOfBirth) newErrors.medicalHistoryTypeOfBirth = "Select the type of birth"
   }
 
@@ -635,17 +636,17 @@ export function validateAssessmentForm(
   // Narrativas: parten con el texto estándar precargado, así que encendidas
   // no pueden quedar vacías (create y edit por igual)
   for (const { key, flagKey, label } of ASSESSMENT_PDF_GENERAL_NARRATIVES) {
-    if (sectionBlocksSave(flags, flagKey) && !formData.pdfTexts[key].trim()) {
+    if (sectionBlocksSave(flags, flagKey) && isRichTextEmpty(formData.pdfTexts[key])) {
       newErrors[key] = `${label} cannot be empty while included in the PDF`
     }
   }
   for (const group of ASSESSMENT_PDF_STRATEGY_GROUPS) {
-    if (sectionBlocksSave(flags, group.flagKey) && group.fields.every(({ key }) => !formData.pdfTexts[key].trim())) {
+    if (sectionBlocksSave(flags, group.flagKey) && group.fields.every(({ key }) => isRichTextEmpty(formData.pdfTexts[key]))) {
       newErrors[group.flagKey] = "Fill at least one strategy"
     }
   }
 
-  if (sectionBlocksSave(flags, "showMedicalNecessityStatement") && !formData.pdfTexts.medicalNecessity.trim()) {
+  if (sectionBlocksSave(flags, "showMedicalNecessityStatement") && isRichTextEmpty(formData.pdfTexts.medicalNecessity)) {
     newErrors.medicalNecessity = required
   }
 

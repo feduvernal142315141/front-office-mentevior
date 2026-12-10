@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback, useMemo } from "react"
+import { isRichTextEmpty } from "@/components/rich-text/core/serialize"
 import type {
   AppointmentNote97156,
   SessionNote97156FormData,
@@ -261,7 +262,7 @@ export function useSessionNote97156Form({ appointmentId, clientId }: UseSessionN
       if (!formData.medicalConcerns.trim()) newErrors.medicalConcerns = "This field is required"
       if (formData.caregiverIds.length === 0) newErrors.caregiverIds = "Select at least one caregiver"
       if (formData.interventionIds.length === 0) newErrors.interventionIds = "Select at least one intervention"
-      if (!formData.goals.trim()) newErrors.goals = "This field is required"
+      if (isRichTextEmpty(formData.goals)) newErrors.goals = "This field is required"
       const summaryError = validateNarrativeLength(formData.sessionSummary)
       if (summaryError) newErrors.sessionSummary = summaryError
     }

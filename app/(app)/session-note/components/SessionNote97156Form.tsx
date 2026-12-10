@@ -7,7 +7,7 @@ import {
   PenTool, CheckCircle2, PenLine, FileText, Heart, Target, BarChart3,
 } from "lucide-react"
 import { FloatingInput } from "@/components/custom/FloatingInput"
-import { FloatingTextarea } from "@/components/custom/FloatingTextarea"
+import { FloatingRichText } from "@/components/custom/FloatingRichText"
 import { AiImprovableTextarea } from "@/components/custom/AiImprovableTextarea"
 import { buildSessionSummaryMetadata97156 } from "@/lib/modules/appointment-notes/utils/ai-summary-metadata"
 import { SESSION_NOTE_GUIDANCE } from "@/lib/constants/session-note-guidance"
@@ -433,7 +433,7 @@ export function SessionNote97156Form({
       <Section icon={<FileText className="h-4 w-4" />} title="Session Summary">
         <div className="space-y-4">
           <div data-field="goals">
-            <FloatingTextarea
+            <FloatingRichText
               label="Goals"
               value={formData.goals}
               onChange={(v) => updateField("goals", v)}
