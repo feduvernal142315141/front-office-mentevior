@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { CalendarRange, FileDown, Pencil, Trash2 } from "lucide-react"
+import { CalendarRange, Eye, FileDown, Pencil, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import type { CustomTableColumn } from "@/components/custom/CustomTable"
 import { useModulePermissions } from "@/lib/hooks/use-module-permissions"
@@ -27,7 +27,7 @@ import { useAuditModalState } from "@/lib/modules/audit/hooks/use-audit-modal-st
 
 export function useCaseSupervisionLogTable() {
   const router = useRouter()
-  const { canCreate, canDelete } = useModulePermissions(PermissionModule.CASE_SUPERVISION)
+  const { canCreate, canView, canEdit, canDelete } = useModulePermissions(PermissionModule.CASE_SUPERVISION)
   const auditModal = useAuditModalState<CaseSupervisionLogListItem>()
   const openAuditModal = auditModal.openFor
 
@@ -165,16 +165,18 @@ export function useCaseSupervisionLogTable() {
               <FileDown className="h-4 w-4" />
             </IconButton>
 
-            <IconButton
-              tone="blue"
-              title="Edit report"
-              onClick={(event) => {
-                event.stopPropagation()
-                router.push(`/case-supervision-log/${item.id}`)
-              }}
-            >
-              <Pencil className="h-4 w-4" />
-            </IconButton>
+            {(canEdit || canView) && (
+              <IconButton
+                tone="blue"
+                title={canEdit ? "Edit report" : "View report"}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  router.push(`/case-supervision-log/${item.id}`)
+                }}
+              >
+                {canEdit ? <Pencil className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </IconButton>
+            )}
             {canDelete && (
               <IconButton
                 tone="red"
@@ -198,7 +200,7 @@ export function useCaseSupervisionLogTable() {
         ),
       },
     ],
-    [canDelete, router, openAuditModal],
+    [canView, canEdit, canDelete, router, openAuditModal],
   )
 
   return {
