@@ -18,6 +18,13 @@ export function serializeEditor(editor: Editor, extraImageProtocols: readonly st
   return html.includes("<img") ? sanitizeRichText(html, { extraImageProtocols }) : html
 }
 
+/**
+ * Cuánto espera el editor, después de la última tecla, para avisar al formulario. Serializar el
+ * documento y redibujar un formulario grande en cada tecla hace que escribir rápido se trabe.
+ * Al salir del campo (o al desmontarse) se avisa de inmediato, así que guardar nunca pierde texto.
+ */
+export const CHANGE_DEBOUNCE_MS = 200
+
 interface UseRichTextEditorOptions {
   value: string | null | undefined
   onChange?: (html: string) => void
@@ -47,6 +54,22 @@ export function useRichTextEditor(options: UseRichTextEditorOptions) {
   const editorRef = useRef<Editor | null>(null)
   // What the editor last emitted: a value coming back from the parent that equals it is ours
   const lastEmitted = useRef<string | null | undefined>(value)
+  // Cambios del documento aún no avisados al formulario
+  const pendingTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const flushChange = (instance: Editor | null = editorRef.current) => {
+    if (pendingTimer.current) {
+      clearTimeout(pendingTimer.current)
+      pendingTimer.current = null
+    }
+    if (!instance || instance.isDestroyed) return
+    const html = serializeEditor(instance, callbacks.current.extraImageProtocols)
+    if (html === lastEmitted.current) return
+    lastEmitted.current = html
+    callbacks.current.onChange?.(html)
+  }
+  const flushRef = useRef(flushChange)
+  flushRef.current = flushChange
 
   const featureKey = useMemo(() => [...features].sort().join(","), [features])
   const protocolKey = extraImageProtocols.join(",")
@@ -91,23 +114,31 @@ export function useRichTextEditor(options: UseRichTextEditorOptions) {
         transformPastedHTML: (html) => cleanPastedHtml(html, { extraImageProtocols }),
       },
       onUpdate: ({ editor: instance }) => {
-        const html = serializeEditor(instance, callbacks.current.extraImageProtocols)
-        if (html === lastEmitted.current) return
-        lastEmitted.current = html
-        callbacks.current.onChange?.(html)
+        if (pendingTimer.current) clearTimeout(pendingTimer.current)
+        pendingTimer.current = setTimeout(() => flushRef.current(instance), CHANGE_DEBOUNCE_MS)
       },
-      onBlur: () => callbacks.current.onBlur?.(),
+      onBlur: ({ editor: instance }) => {
+        flushRef.current(instance)
+        callbacks.current.onBlur?.()
+      },
+      // Antes de destruirse (cerrar un modal, cambiar de pantalla) avisa lo último que se escribió
+      onDestroy: () => flushRef.current(),
     },
     [extensions, protocolKey],
   )
 
   editorRef.current = editor
 
+  // Al desmontar el campo se avisa el texto pendiente (useEditor destruye el editor después)
+  useEffect(() => () => flushRef.current(), [])
+
   // A value set from outside (async load, form reset, another field) replaces the content.
   // Our own emissions come back as `value` and are ignored, so typing never loops.
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
     if (value === lastEmitted.current) return
+    // Mientras hay texto sin avisar, lo que se está escribiendo manda sobre el valor del formulario
+    if (pendingTimer.current) return
     lastEmitted.current = value
     const next = toEditorHtml(value, { extraImageProtocols })
     if (next === serializeEditor(editor, extraImageProtocols)) return

@@ -1,10 +1,12 @@
 "use client"
 
+import { memo, useCallback, useMemo, useRef } from "react"
 // Imports directos (no desde el índice): el índice también exporta el editor sin carga diferida
 import { RichTextEditorLazy } from "@/components/rich-text/lazy"
 import { VARIANT_FEATURES } from "@/components/rich-text/config/features"
 import { isRichTextEmpty } from "@/components/rich-text/core/serialize"
 import type { RichTextFeatureOverrides, RichTextVariant } from "@/components/rich-text/types"
+import { uploadRichTextImage } from "@/lib/modules/files/services/rich-text-image-upload.service"
 import { cn } from "@/lib/utils"
 import { GuidanceContent, LengthCounter, type FloatingTextareaProps } from "./FloatingTextarea"
 
@@ -15,6 +17,13 @@ import { GuidanceContent, LengthCounter, type FloatingTextareaProps } from "./Fl
 export const ALL_RICH_TEXT_FEATURES: RichTextFeatureOverrides = Object.fromEntries(
   VARIANT_FEATURES.full.map((feature) => [feature, true]),
 )
+
+/**
+ * El editor solo se redibuja cuando cambian sus propias props. Los formularios pasan `onChange`
+ * como función nueva en cada render; por eso `FloatingRichText` le entrega funciones estables y
+ * así escribir en un campo no redibuja los demás editores de la página.
+ */
+const StableEditor = memo(RichTextEditorLazy)
 
 export interface FloatingRichTextProps extends FloatingTextareaProps {
   /** Por defecto todas las herramientas; con una variante se usa solo su preset */
@@ -28,8 +37,8 @@ export interface FloatingRichTextProps extends FloatingTextareaProps {
  * - La guía del template se muestra bajo el campo mientras está vacío (dentro del editor tapaba
  *   el cursor) y desaparece al escribir.
  * - El contador clínico cuenta el texto, no las etiquetas.
- * - Versión completa del editor en todos los campos. Las imágenes se insertan por URL hasta que
- *   backend tenga el endpoint de subida (sin `onImageUpload` el editor no ofrece subir archivos).
+ * - Versión completa del editor en todos los campos. Las imágenes se suben desde el dispositivo
+ *   con `POST /files/images` o se insertan por URL.
  */
 export function FloatingRichText({
   label,
@@ -51,13 +60,26 @@ export function FloatingRichText({
   const empty = isRichTextEmpty(value)
   const showGuidance = !!guidance && empty && !disabled
 
+  const onChangeRef = useRef(onChange)
+  onChangeRef.current = onChange
+  const onBlurRef = useRef(onBlur)
+  onBlurRef.current = onBlur
+  const handleChange = useCallback((html: string) => onChangeRef.current(html), [])
+  const handleBlur = useCallback(() => onBlurRef.current?.(), [])
+
+  // El contador clínico (palabras y caracteres mínimos) reemplaza al del editor
+  const features = useMemo(
+    () => ({ ...(variant ? {} : ALL_RICH_TEXT_FEATURES), counter: !showLengthCounter }),
+    [variant, showLengthCounter],
+  )
+
   return (
     <div className={cn("w-full", className)}>
-      <RichTextEditorLazy
+      <StableEditor
         label={label}
         value={value}
-        onChange={onChange}
-        onBlur={onBlur}
+        onChange={handleChange}
+        onBlur={handleBlur}
         placeholder={placeholder ?? (guidance ? "Start typing — see the guidance below" : undefined)}
         required={required}
         hasError={hasError}
@@ -65,8 +87,8 @@ export function FloatingRichText({
         disabled={disabled}
         variant={variant ?? "standard"}
         minHeight={Math.max(96, rows * 24 + 24)}
-        // El contador clínico (palabras y caracteres mínimos) reemplaza al del editor
-        features={{ ...(variant ? {} : ALL_RICH_TEXT_FEATURES), counter: !showLengthCounter }}
+        features={features}
+        onImageUpload={uploadRichTextImage}
       />
 
       {showGuidance && (

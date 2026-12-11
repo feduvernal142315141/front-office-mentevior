@@ -1,6 +1,7 @@
 "use client"
 
-import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react"
+import { forwardRef, memo, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react"
+import type { Editor } from "@tiptap/react"
 import { EditorContent } from "@tiptap/react"
 import { createPortal } from "react-dom"
 import { NodeSelection } from "@tiptap/pm/state"
@@ -14,7 +15,7 @@ import { serializeEditor, useRichTextEditor } from "./hooks/use-rich-text-editor
 import { LinkBubbleMenu, TableBubbleMenu, TextBubbleMenu } from "./menus/BubbleMenus"
 import { ImageMenu } from "./menus/ImageMenu"
 import { SearchReplacePanel } from "./panels/SearchReplacePanel"
-import { Toolbar } from "./toolbar/Toolbar"
+import { Toolbar as ToolbarBase } from "./toolbar/Toolbar"
 import type { RichTextEditorHandle, RichTextEditorProps, RichTextImagePolicy } from "./types"
 import "./styles/rich-text.css"
 
@@ -222,30 +223,12 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
     }
   }, [editor])
 
-  // Counted when the editor mounts (its extension storage only exists from then on) and on
-  // every content change; selection moves don't re-render the counter
-  const [countTick, setCountTick] = useState(0)
-  useEffect(() => {
-    if (!editor) return
-    const bump = () => setCountTick((t) => t + 1)
-    editor.on("create", bump)
-    editor.on("update", bump)
-    bump()
-    return () => {
-      editor.off("create", bump)
-      editor.off("update", bump)
-    }
-  }, [editor])
-  const counts = useMemo(() => {
-    const storage = editor?.storage.characterCount
-    if (!editor || !storage || countTick < 0) return null
-    return { characters: storage.characters() as number, words: countWords(editor.getText({ blockSeparator: " " })) }
-  }, [editor, countTick])
+  const toggleSearch = useCallback(() => setSearchOpen((v) => !v), [])
+  const toggleFullscreen = useCallback(() => setFullscreen((v) => !v), [])
 
   const minH = minHeight ?? heights.min
   const maxH = maxHeight ?? heights.max
   const showToolbar = !readOnly && !!editor
-  const overLimit = !!maxLength && !!counts && counts.characters >= maxLength
 
   const shell = (
     <div
@@ -270,9 +253,9 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
           onImageFiles={onImageFiles}
           onImageUrl={onImageUrl}
           searchOpen={searchOpen}
-          onToggleSearch={() => setSearchOpen((v) => !v)}
+          onToggleSearch={toggleSearch}
           fullscreen={fullscreen}
-          onToggleFullscreen={() => setFullscreen((v) => !v)}
+          onToggleFullscreen={toggleFullscreen}
           onPastePlainText={onPastePlainText}
           linkRequest={linkRequest}
           sticky={variant === "full"}
@@ -316,17 +299,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
         </>
       )}
       {editor && editable && !features.has("bubbleMenu") && features.has("link") && <LinkBubbleMenu editor={editor} features={features} />}
-      {features.has("counter") && counts && (
-        <div className="flex items-center justify-end gap-3 border-t border-slate-100 bg-white/80 px-3 py-1.5 text-[11px] tabular-nums text-slate-500">
-          <span>
-            {counts.words} {counts.words === 1 ? "word" : "words"}
-          </span>
-          <span className={cn(overLimit && "font-semibold text-red-600")}>
-            {counts.characters}
-            {maxLength ? ` / ${maxLength}` : ""} characters
-          </span>
-        </div>
-      )}
+      {features.has("counter") && editor && <EditorCounter editor={editor} maxLength={maxLength} />}
     </div>
   )
 
@@ -366,3 +339,47 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
     </div>
   )
 })
+
+/** La barra se actualiza sola con el estado del editor: no hace falta redibujarla con el campo */
+const Toolbar = memo(ToolbarBase)
+
+/**
+ * Contador de palabras y caracteres. Se suscribe al editor por su cuenta, así que escribir solo
+ * redibuja esta línea y no el editor completo con su barra de herramientas.
+ */
+function EditorCounter({ editor, maxLength }: { editor: Editor; maxLength?: number }) {
+  const [counts, setCounts] = useState<{ characters: number; words: number } | null>(null)
+  useEffect(() => {
+    let frame = 0
+    const measure = () => {
+      cancelAnimationFrame(frame)
+      // Una medición por cuadro aunque se escriba más rápido
+      frame = requestAnimationFrame(() => {
+        const storage = editor.storage.characterCount
+        if (editor.isDestroyed || !storage) return
+        setCounts({ characters: storage.characters() as number, words: countWords(editor.getText({ blockSeparator: " " })) })
+      })
+    }
+    editor.on("create", measure)
+    editor.on("update", measure)
+    measure()
+    return () => {
+      cancelAnimationFrame(frame)
+      editor.off("create", measure)
+      editor.off("update", measure)
+    }
+  }, [editor])
+  if (!counts) return null
+  const overLimit = !!maxLength && counts.characters >= maxLength
+  return (
+    <div className="flex items-center justify-end gap-3 border-t border-slate-100 bg-white/80 px-3 py-1.5 text-[11px] tabular-nums text-slate-500">
+      <span>
+        {counts.words} {counts.words === 1 ? "word" : "words"}
+      </span>
+      <span className={cn(overLimit && "font-semibold text-red-600")}>
+        {counts.characters}
+        {maxLength ? ` / ${maxLength}` : ""} characters
+      </span>
+    </div>
+  )
+}
