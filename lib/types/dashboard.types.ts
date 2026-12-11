@@ -88,9 +88,25 @@ export interface ActionCenterSummary {
   total: number
   byKind: Partial<Record<ExpiringKind, number>>
   criticalCount: number
+  /**
+   * Documentos de cliente requeridos que todavía no se entregaron. NO es lo mismo
+   * que `byKind.CLIENT_DOCUMENT` (esos son los que están por vencer).
+   * Pendiente de backend: ver `docs/dashboard-rediseno-backend.md` §3.
+   */
+  clientDocumentsPending?: number
 }
 
 export interface DashboardKpis {
+  /**
+   * Citas del rango pedido (`startDate`–`endDate`) que no están canceladas.
+   * Pendiente de backend: ver `docs/dashboard-rediseno-backend.md` §2.
+   */
+  scheduledSessions?: KpiValue
+  /** Citas del rango pedido en estado Completed. Pendiente de backend. */
+  completedSessions?: KpiValue
+  /** Clientes activos del alcance (no depende del rango). Pendiente de backend. */
+  activeClients?: KpiValue
+  /** @deprecated El rediseño usa `scheduledSessions` con el rango elegido. */
   sessionsThisWeek?: KpiValue
   /**
    * Cantidad acumulada hasta `generatedAt`, no un `KpiValue`: el backend dejó de
@@ -122,8 +138,16 @@ export interface ClinicalMonthlyPendingSignature {
   coSignerName?: string
 }
 
+/** Rango de fechas del dashboard, `yyyy-MM-dd`, ambos inclusive */
+export interface DashboardPeriod {
+  startDate: string
+  endDate: string
+}
+
 export interface DashboardSummary {
   generatedAt: string
+  /** Eco del rango que el backend aplicó a los KPIs. Si no viene, no lo aplicó. */
+  period?: DashboardPeriod
   actionCenter?: ActionCenterSummary
   kpis?: DashboardKpis
   expiring?: { items: ExpiringItem[]; total: number }

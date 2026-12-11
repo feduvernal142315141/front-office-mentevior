@@ -1,261 +1,259 @@
 "use client"
 
 import { useMemo } from "react"
-import { CheckCircle2, ShieldAlert } from "lucide-react"
+import Link from "next/link"
+import type { LucideIcon } from "lucide-react"
+import {
+  ArrowRight,
+  ClipboardSignature,
+  FileClock,
+  FileText,
+  IdCard,
+  ListChecks,
+  NotebookPen,
+  ShieldAlert,
+  UserRoundCheck,
+} from "lucide-react"
 import type { ActionCenterSummary, ExpiringItem, ExpiringKind, Severity } from "@/lib/types/dashboard.types"
-import { EXPIRING_KIND_LABEL, formatDaysRemaining } from "@/lib/modules/dashboard/utils/severity"
-import { SEVERITY_STYLES } from "./tokens"
-import { type AttentionFilter, ALL_FILTER, isSameFilter } from "./attention-filter"
+import { SectionCard } from "@/components/custom/SectionCard"
+import { RowChevron } from "./RowLink"
+import { WidgetSkeleton } from "./WidgetStates"
+import { type AttentionFilter, ALL_FILTER } from "./attention-filter"
 import { cn } from "@/lib/utils"
 
 interface ActionCenterProps {
   summary?: ActionCenterSummary
-  /** Ya filtrados por rol: el hero y la lista tienen que contar lo mismo */
-  items?: ExpiringItem[]
-  /**
-   * Si el backend entregó la sección `expiring`. Sin esto no se distingue
-   * "todavía no llegó el detalle" de "llegó y está vacío", y el hero terminaba
-   * anunciando vencimientos que la lista de abajo no muestra.
-   */
-  hasExpiringSection?: boolean
-  /**
-   * Cuántos vencimientos existen más allá de los que el backend mandó. El
-   * contrato entrega el top 20 y conserva el total real: sin este número el
-   * hero diría "20" donde hay 63.
-   */
-  truncatedCount?: number
-  filter: AttentionFilter
-  onFilterChange: (filter: AttentionFilter) => void
+  /** Vencimientos ya filtrados por rol */
+  items: ExpiringItem[]
+  hasExpiringSection: boolean
+  allowedKinds: ExpiringKind[]
+  notesPendingSignature?: number
+  notesHref?: string
+  monthlySupervisionsPending?: number
+  clinicalMonthliesPending?: number
   isLoading?: boolean
-  userName?: string
+  /** Abre el panel con el detalle, filtrado o completo */
+  onOpenDetail: (filter: AttentionFilter) => void
 }
-
-const KIND_ORDER: ExpiringKind[] = [
-  "PRIOR_AUTHORIZATION",
-  "CREDENTIAL",
-  "CLIENT_DOCUMENT",
-  "HR_DOCUMENT",
-]
 
 const SEVERITY_RANK: Record<Severity, number> = { critical: 0, serious: 1, warning: 2, good: 3 }
 
-interface KindChip {
-  kind: ExpiringKind
-  count: number
-  worstSeverity: Severity
-  soonestDays: number
+const BADGE_BY_SEVERITY: Record<Severity, string> = {
+  critical: "bg-red-50 text-red-700",
+  serious: "bg-orange-50 text-orange-700",
+  warning: "bg-amber-50 text-amber-700",
+  good: "bg-emerald-50 text-emerald-700",
+}
+
+interface Row {
+  key: string
+  label: string
+  icon: LucideIcon
+  iconClass: string
+  /** `undefined` = el dato todavía no llega del backend */
+  count?: number
+  badgeClass: string
+  href?: string
+  filter?: AttentionFilter
 }
 
 /**
- * W1 — La cifra que encabeza la vista, con los chips como puerta de entrada.
- *
- * Los chips no son etiquetas: son filtros. Un conteo suelto ("3 Credentials") no
- * dice qué atención merece, así que cada chip además lleva **la peor severidad**
- * y **el vencimiento más próximo** de su grupo — que es la información que
- * convierte un número en una decisión.
+ * Action Center del rediseño: una fila por tipo de pendiente, con su conteo.
+ * Cada fila lleva a donde se resuelve (pantalla o panel de detalle).
  */
 export function ActionCenter({
   summary,
   items,
-  hasExpiringSection = false,
-  truncatedCount = 0,
-  filter,
-  onFilterChange,
+  hasExpiringSection,
+  allowedKinds,
+  notesPendingSignature,
+  notesHref,
+  monthlySupervisionsPending,
+  clinicalMonthliesPending,
   isLoading,
-  userName,
+  onOpenDetail,
 }: ActionCenterProps) {
-  const firstName = userName?.trim().split(" ")[0]
-
-  const { total, criticalCount, chips } = useMemo(() => {
-    // Se deriva de los items reales cuando están, para que el hero nunca cuente
-    // algo distinto de lo que la lista muestra.
-    if (items && items.length > 0) {
-      const grouped = new Map<ExpiringKind, KindChip>()
-
-      for (const item of items) {
-        const current = grouped.get(item.kind)
-        if (!current) {
-          grouped.set(item.kind, {
-            kind: item.kind,
-            count: 1,
-            worstSeverity: item.severity,
-            soonestDays: item.daysRemaining,
-          })
-          continue
-        }
+  const rows = useMemo(() => {
+    const byKind = new Map<ExpiringKind, { count: number; worst: Severity }>()
+    for (const item of items) {
+      const current = byKind.get(item.kind)
+      if (!current) byKind.set(item.kind, { count: 1, worst: item.severity })
+      else {
         current.count += 1
-        if (SEVERITY_RANK[item.severity] < SEVERITY_RANK[current.worstSeverity]) {
-          current.worstSeverity = item.severity
-        }
-        if (item.daysRemaining < current.soonestDays) current.soonestDays = item.daysRemaining
-      }
-
-      const derivedCritical = items.filter((i) => i.severity === "critical").length
-
-      return {
-        total: items.length + truncatedCount,
-        // Con la lista truncada, el conteo de críticos del backend cubre también
-        // la cola que no llegó; el derivado sólo ve los 20 que sí.
-        criticalCount:
-          truncatedCount > 0 && summary ? Math.max(summary.criticalCount, derivedCritical) : derivedCritical,
-        chips: KIND_ORDER.map((kind) => grouped.get(kind)).filter(Boolean) as KindChip[],
+        if (SEVERITY_RANK[item.severity] < SEVERITY_RANK[current.worst]) current.worst = item.severity
       }
     }
 
-    // Respaldo SÓLO cuando el detalle no llegó. Si la sección vino y quedó
-    // vacía —sea porque no hay nada, sea porque el filtro por rol la vació—
-    // el conteo correcto es cero, no el total sin filtrar del resumen.
-    if (summary && !hasExpiringSection) {
+    // El total por tipo del backend cuenta también la cola que no llegó en la
+    // lista (top 20); si no vino, se cuenta lo que sí llegó.
+    const countOf = (kind: ExpiringKind): number | undefined => {
+      if (summary) return summary.byKind[kind] ?? 0
+      if (hasExpiringSection) return byKind.get(kind)?.count ?? 0
+      return undefined
+    }
+    const badgeOf = (kind: ExpiringKind, count?: number) =>
+      count ? BADGE_BY_SEVERITY[byKind.get(kind)?.worst ?? "warning"] : "bg-slate-100 text-slate-500"
+    const can = (kind: ExpiringKind) => allowedKinds.includes(kind)
+
+    const list: Row[] = [
+      {
+        key: "notes",
+        label: "Notes pending signature",
+        icon: NotebookPen,
+        iconClass: "bg-violet-50 text-violet-600",
+        count: notesPendingSignature,
+        badgeClass: notesPendingSignature ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-500",
+        href: notesHref,
+      },
+    ]
+
+    const expiringRow = (kind: ExpiringKind, label: string, icon: LucideIcon, iconClass: string): Row => {
+      const count = countOf(kind)
       return {
-        total: summary.total,
-        criticalCount: summary.criticalCount,
-        chips: KIND_ORDER.flatMap((kind) => {
-          const count = summary.byKind[kind]
-          return count ? [{ kind, count, worstSeverity: "warning" as Severity, soonestDays: NaN }] : []
-        }),
+        key: kind,
+        label,
+        icon,
+        iconClass,
+        count,
+        badgeClass: badgeOf(kind, count),
+        filter: { type: "kind", kind },
       }
     }
 
-    return { total: 0, criticalCount: 0, chips: [] as KindChip[] }
-  }, [items, summary, hasExpiringSection, truncatedCount])
+    if (can("PRIOR_AUTHORIZATION")) {
+      list.push(expiringRow("PRIOR_AUTHORIZATION", "Authorizations expiring", ShieldAlert, "bg-orange-50 text-orange-500"))
+    }
+    if (can("CREDENTIAL")) {
+      list.push(expiringRow("CREDENTIAL", "Credentials expiring", IdCard, "bg-sky-50 text-sky-600"))
+    }
+    if (can("CLIENT_DOCUMENT")) {
+      const pending = summary?.clientDocumentsPending
+      list.push({
+        key: "client-documents-pending",
+        label: "Client documents pending",
+        icon: FileText,
+        iconClass: "bg-emerald-50 text-emerald-600",
+        count: pending,
+        badgeClass: pending ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-500",
+      })
+      // Los que están por vencer siguen siendo un pendiente: sólo aparecen si hay
+      const expiringDocs = countOf("CLIENT_DOCUMENT")
+      if (expiringDocs) {
+        list.push(expiringRow("CLIENT_DOCUMENT", "Client documents expiring", FileClock, "bg-teal-50 text-teal-600"))
+      }
+    }
+    if (can("HR_DOCUMENT") && countOf("HR_DOCUMENT")) {
+      list.push(expiringRow("HR_DOCUMENT", "HR documents expiring", UserRoundCheck, "bg-indigo-50 text-indigo-600"))
+    }
+    if (monthlySupervisionsPending) {
+      list.push({
+        key: "monthly-supervisions",
+        label: "Monthly supervisions pending signature",
+        icon: ClipboardSignature,
+        iconClass: "bg-fuchsia-50 text-fuchsia-600",
+        count: monthlySupervisionsPending,
+        badgeClass: "bg-amber-50 text-amber-700",
+        filter: ALL_FILTER,
+      })
+    }
+    if (clinicalMonthliesPending) {
+      list.push({
+        key: "clinical-monthlies",
+        label: "Clinical monthlies pending signature",
+        icon: ListChecks,
+        iconClass: "bg-cyan-50 text-cyan-600",
+        count: clinicalMonthliesPending,
+        badgeClass: "bg-amber-50 text-amber-700",
+        filter: ALL_FILTER,
+      })
+    }
 
-  const criticalActive = isSameFilter(filter, { type: "critical" })
+    return list
+  }, [
+    items,
+    summary,
+    hasExpiringSection,
+    allowedKinds,
+    notesPendingSignature,
+    notesHref,
+    monthlySupervisionsPending,
+    clinicalMonthliesPending,
+  ])
+
+  const total = rows.reduce((sum, row) => sum + (row.count ?? 0), 0)
 
   return (
-    <div
-      className={cn(
-        "relative overflow-hidden rounded-2xl border border-[#037ECC]/20 shadow-sm",
-        "bg-gradient-to-br from-[#037ECC]/[0.07] via-white to-[#079CFB]/[0.05]",
-      )}
+    <SectionCard
+      icon={<ListChecks className="h-4 w-4" />}
+      title="Action Center"
+      action={
+        <button
+          type="button"
+          onClick={() => onOpenDetail(ALL_FILTER)}
+          className="inline-flex items-center gap-1 text-sm font-semibold text-[#037ECC] hover:underline"
+        >
+          View All ({total})
+          <ArrowRight className="h-4 w-4" aria-hidden />
+        </button>
+      }
+      flush
     >
-      <div
-        className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full opacity-40 blur-3xl"
-        style={{ background: "radial-gradient(circle, #079CFB33 0%, transparent 70%)" }}
-        aria-hidden
-      />
-
-      <div className="relative px-6 py-6 sm:px-8 sm:py-7">
-        {firstName && (
-          <p className="text-sm text-slate-500">
-            Good to see you, <span className="font-semibold text-slate-700">{firstName}</span>
-          </p>
-        )}
-
-        {isLoading ? (
-          <div className="mt-3 flex items-end gap-4">
-            <div className="h-14 w-24 animate-pulse rounded-2xl bg-slate-100" />
-            <div className="mb-2 h-4 w-48 animate-pulse rounded-full bg-slate-100" />
-          </div>
-        ) : total === 0 ? (
-          <div className="mt-3 flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-[#0ca30c]">
-              <CheckCircle2 className="h-6 w-6" />
-            </div>
-            <div>
-              <p className="text-2xl font-semibold text-slate-900">Everything is up to date</p>
-              <p className="text-sm text-slate-500">No expirations in the next 60 days.</p>
-            </div>
-          </div>
-        ) : (
-          <>
-            <div className="mt-2 flex flex-wrap items-end gap-x-4 gap-y-1">
-              <span className="text-[56px] font-semibold leading-none tracking-tight text-slate-900">
-                {total}
-              </span>
-              <span className="mb-2 text-lg font-medium text-slate-600">
-                {total === 1 ? "item needs your attention" : "items need your attention"}
-              </span>
-            </div>
-
-            <p className="mt-3 text-xs text-slate-400">
-              {truncatedCount > 0
-                ? `Showing the ${(items?.length ?? 0).toLocaleString("en-US")} most urgent · pick a group to filter the list below`
-                : "Pick a group to filter the list below"}
-            </p>
-
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              {criticalCount > 0 && (
-                <FilterChip
-                  active={criticalActive}
-                  onClick={() => onFilterChange(criticalActive ? ALL_FILTER : { type: "critical" })}
-                  className={cn(
-                    "border-red-200 bg-red-50 text-red-700",
-                    criticalActive && "ring-2 ring-red-300 ring-offset-1",
-                  )}
-                >
-                  <ShieldAlert className="h-3.5 w-3.5" aria-hidden />
-                  <span className="font-semibold">{criticalCount} critical</span>
-                </FilterChip>
-              )}
-
-              {chips.map((chip) => {
-                const active = isSameFilter(filter, { type: "kind", kind: chip.kind })
-                const styles = SEVERITY_STYLES[chip.worstSeverity]
-                const label = EXPIRING_KIND_LABEL[chip.kind] + (chip.count > 1 ? "s" : "")
-
-                return (
-                  <FilterChip
-                    key={chip.kind}
-                    active={active}
-                    onClick={() => onFilterChange(active ? ALL_FILTER : { type: "kind", kind: chip.kind })}
-                    className={cn(
-                      "border-slate-200 bg-white/80 text-slate-600",
-                      active && "border-[#037ECC]/40 bg-[#037ECC]/5 ring-2 ring-[#037ECC]/25 ring-offset-1",
-                    )}
-                  >
-                    {/* El punto de severidad es la señal que faltaba: dice si el
-                        grupo es urgente antes de abrirlo */}
-                    <span className={cn("h-2 w-2 shrink-0 rounded-full", styles.dot)} aria-hidden />
-                    <span className="font-semibold text-slate-900">{chip.count}</span>
-                    <span>{label}</span>
-                    {Number.isFinite(chip.soonestDays) && (
-                      <span className="text-slate-400">· {formatDaysRemaining(chip.soonestDays)}</span>
-                    )}
-                  </FilterChip>
-                )
-              })}
-
-              {filter.type !== "all" && (
-                <button
-                  type="button"
-                  onClick={() => onFilterChange(ALL_FILTER)}
-                  className="rounded-full px-2 py-1 text-xs font-medium text-slate-500 underline underline-offset-2 transition-colors hover:text-slate-700"
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+      {isLoading ? (
+        <WidgetSkeleton rows={4} className="p-5" />
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {rows.map((row) => (
+            <li key={row.key}>
+              <ActionRow row={row} onOpenDetail={onOpenDetail} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </SectionCard>
   )
 }
 
-function FilterChip({
-  active,
-  onClick,
-  className,
-  children,
-}: {
-  active: boolean
-  onClick: () => void
-  className?: string
-  children: React.ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs",
-        "transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-sm",
-        "focus:outline-none focus:ring-2 focus:ring-[#037ECC]/30 focus:ring-offset-1",
-        className,
-      )}
-    >
-      {children}
-    </button>
+function ActionRow({ row, onOpenDetail }: { row: Row; onOpenDetail: (filter: AttentionFilter) => void }) {
+  const Icon = row.icon
+  const interactive = row.count !== undefined && (row.href || row.filter)
+
+  const content = (
+    <>
+      <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", row.iconClass)}>
+        <Icon className="h-[18px] w-[18px]" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-700">{row.label}</span>
+      <span
+        className={cn(
+          "min-w-[2.25rem] rounded-full px-2.5 py-0.5 text-center text-sm font-semibold tabular-nums",
+          row.count === undefined ? "bg-slate-50 text-slate-400" : row.badgeClass,
+        )}
+        title={row.count === undefined ? "Waiting for backend" : undefined}
+      >
+        {row.count === undefined ? "—" : row.count}
+      </span>
+      <RowChevron className={cn(!interactive && "invisible")} />
+    </>
   )
+
+  const className = cn(
+    "group/row flex w-full items-center gap-3 px-5 py-3 text-left",
+    interactive && "transition-colors hover:bg-slate-50 focus:outline-none focus-visible:bg-slate-50",
+  )
+
+  if (interactive && row.href) {
+    return (
+      <Link href={row.href} className={className}>
+        {content}
+      </Link>
+    )
+  }
+  if (interactive && row.filter) {
+    return (
+      <button type="button" onClick={() => onOpenDetail(row.filter!)} className={className}>
+        {content}
+      </button>
+    )
+  }
+  return <div className={className}>{content}</div>
 }

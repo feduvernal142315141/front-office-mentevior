@@ -88,6 +88,11 @@ export interface ApiAppointmentItem {
   id: string
   clientAddressId?: string
   clientAddressNickName?: string
+  /**
+   * Tipo de lugar de la cita (Clinic, Home, School, Telehealth…). Pendiente de
+   * backend en el listado: ver `docs/dashboard-rediseno-backend.md` §4.
+   */
+  placeOfServiceName?: string
   clientId?: string
   clientServicePlanId?: string | null
   clientFullName?: string
@@ -204,6 +209,8 @@ export interface Appointment {
   billingCodeName?: string
   clientName?: string
   addressLabel?: string
+  /** Tipo de lugar (Clinic, Home, Telehealth…) cuando el listado lo manda */
+  placeOfServiceName?: string
   providerName?: string
   priorAuthorizationId?: string
   priorAuthorizationNumber?: string

@@ -11,15 +11,16 @@ import { PermissionModule } from "@/lib/utils/permissions-new"
  * peor que no ofrecer el enlace— o porque el número no tiene un destino honesto.
  */
 export interface KpiHrefs {
-  sessionsThisWeek?: string
+  scheduledSessions?: string
+  completedSessions?: string
+  activeClients?: string
   notesPendingSignature?: string
-  clinicalMonthlyThisMonth?: string
 }
 
 export interface DashboardLayout {
   showAuthorizationUtilization: boolean
-  showDocumentCompliance: boolean
-  showTrend: boolean
+  /** Today's Schedule usa el listado del calendario: sin permiso, no se monta */
+  showTodaySchedule: boolean
   /** Fila de KPIs reducida cuando el rol no tiene alcance sobre clientes */
   compactKpis: boolean
   /** Tipos de vencimiento que este rol puede ver */
@@ -47,7 +48,7 @@ export function useDashboardLayout(): DashboardLayout {
 
   return useMemo(() => {
     const canSeeClients = permission.view(PermissionModule.CLIENTS)
-    const canSeeStaff = permission.view(PermissionModule.USERS_PROVIDERS)
+    const canSeeSchedule = permission.view(PermissionModule.SCHEDULE)
 
     const allowedExpiringKinds: ExpiringKind[] = []
     if (canSeeClients) {
@@ -58,19 +59,14 @@ export function useDashboardLayout(): DashboardLayout {
 
     return {
       showAuthorizationUtilization: canSeeClients,
-      showDocumentCompliance: canSeeClients || canSeeStaff,
-      showTrend: true,
+      showTodaySchedule: canSeeSchedule,
       compactKpis: !canSeeClients,
       allowedExpiringKinds,
       kpiHrefs: {
-        sessionsThisWeek: permission.view(PermissionModule.SCHEDULE) ? "/schedules" : undefined,
+        scheduledSessions: canSeeSchedule ? "/schedules" : undefined,
+        completedSessions: canSeeSchedule ? "/schedules" : undefined,
+        activeClients: canSeeClients ? "/clients" : undefined,
         notesPendingSignature: permission.view(PermissionModule.SESSION_NOTE) ? "/session-note" : undefined,
-        clinicalMonthlyThisMonth: permission.view(PermissionModule.CLINICAL_MONTHLY)
-          ? "/clinical-monthly"
-          : undefined,
-        // `authorizationUsage` queda sin enlace a propósito: es un porcentaje
-        // global y no existe una pantalla de autorizaciones — viven dentro de
-        // cada cliente. El widget de abajo sí lleva a la autorización concreta.
       },
     }
   }, [permission])
