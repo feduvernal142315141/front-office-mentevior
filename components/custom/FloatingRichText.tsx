@@ -1,12 +1,23 @@
 "use client"
 
-import { RichTextEditorLazy, isRichTextEmpty } from "@/components/rich-text"
-import type { RichTextVariant } from "@/components/rich-text"
+// Imports directos (no desde el índice): el índice también exporta el editor sin carga diferida
+import { RichTextEditorLazy } from "@/components/rich-text/lazy"
+import { VARIANT_FEATURES } from "@/components/rich-text/config/features"
+import { isRichTextEmpty } from "@/components/rich-text/core/serialize"
+import type { RichTextFeatureOverrides, RichTextVariant } from "@/components/rich-text/types"
 import { cn } from "@/lib/utils"
 import { GuidanceContent, LengthCounter, type FloatingTextareaProps } from "./FloatingTextarea"
 
+/**
+ * Todas las herramientas del editor ("full"), pero con el aspecto de campo de "standard":
+ * la variante "full" dibuja una hoja angosta sobre fondo gris, pensada para documentos.
+ */
+export const ALL_RICH_TEXT_FEATURES: RichTextFeatureOverrides = Object.fromEntries(
+  VARIANT_FEATURES.full.map((feature) => [feature, true]),
+)
+
 export interface FloatingRichTextProps extends FloatingTextareaProps {
-  /** "compact" (default) for notes and fields; "standard" adds headings, color, alignment */
+  /** Por defecto todas las herramientas; con una variante se usa solo su preset */
   variant?: RichTextVariant
 }
 
@@ -17,7 +28,8 @@ export interface FloatingRichTextProps extends FloatingTextareaProps {
  * - La guía del template se muestra bajo el campo mientras está vacío (dentro del editor tapaba
  *   el cursor) y desaparece al escribir.
  * - El contador clínico cuenta el texto, no las etiquetas.
- * - Sin imágenes ni tablas: no hay endpoint de subida y el PDF de backend no las dibuja.
+ * - Versión completa del editor en todos los campos. Las imágenes se insertan por URL hasta que
+ *   backend tenga el endpoint de subida (sin `onImageUpload` el editor no ofrece subir archivos).
  */
 export function FloatingRichText({
   label,
@@ -34,7 +46,7 @@ export function FloatingRichText({
   disabled,
   required,
   className,
-  variant = "compact",
+  variant,
 }: FloatingRichTextProps) {
   const empty = isRichTextEmpty(value)
   const showGuidance = !!guidance && empty && !disabled
@@ -51,14 +63,10 @@ export function FloatingRichText({
         hasError={hasError}
         maxLength={maxLength}
         disabled={disabled}
-        variant={variant}
+        variant={variant ?? "standard"}
         minHeight={Math.max(96, rows * 24 + 24)}
-        features={{
-          image: false,
-          table: false,
-          // El contador clínico (palabras y caracteres mínimos) reemplaza al del editor
-          counter: !showLengthCounter,
-        }}
+        // El contador clínico (palabras y caracteres mínimos) reemplaza al del editor
+        features={{ ...(variant ? {} : ALL_RICH_TEXT_FEATURES), counter: !showLengthCounter }}
       />
 
       {showGuidance && (

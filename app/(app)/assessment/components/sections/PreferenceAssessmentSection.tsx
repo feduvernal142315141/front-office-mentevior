@@ -5,6 +5,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/custom/Button"
 import { CustomModal } from "@/components/custom/CustomModal"
 import { RichTextEditorLazy, RichTextViewer } from "@/components/rich-text"
+import { ALL_RICH_TEXT_FEATURES } from "@/components/custom/FloatingRichText"
 import type { AssessmentPreferenceRow } from "@/lib/types/assessment.types"
 
 const FIELDS: Array<{ key: keyof AssessmentPreferenceRow; label: string }> = [
@@ -81,7 +82,7 @@ export function PreferenceAssessmentSection({ rows, disabled, onAdd, onRemove, o
 
       <CustomModal open={editingIndex !== -1} onOpenChange={(open) => !open && setEditingIndex(-1)} title={editingIndex === null ? "Add preference assessment record" : "Edit preference assessment record"} description="All fields are optional." maxWidthClassName="sm:max-w-[760px]">
         <div className="grid grid-cols-1 gap-4 p-6">
-          {FIELDS.map((field) => <RichTextEditorLazy key={field.key} variant="compact" features={{ counter: false }} label={field.label} minHeight={96} value={draft[field.key]} onChange={(html) => setDraft((prev) => ({ ...prev, [field.key]: html }))} placeholder={`Enter ${field.label.toLowerCase()}`} />)}
+          {FIELDS.map((field) => <RichTextEditorLazy key={field.key} variant="standard" features={{ ...ALL_RICH_TEXT_FEATURES, counter: false }} label={field.label} minHeight={96} value={draft[field.key]} onChange={(html) => setDraft((prev) => ({ ...prev, [field.key]: html }))} placeholder={`Enter ${field.label.toLowerCase()}`} />)}
         </div>
         <div className="flex justify-end gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4"><Button type="button" variant="ghost" onClick={() => setEditingIndex(-1)}>Cancel</Button><Button type="button" onClick={save}>{editingIndex === null ? "Add record" : "Save changes"}</Button></div>
       </CustomModal>
