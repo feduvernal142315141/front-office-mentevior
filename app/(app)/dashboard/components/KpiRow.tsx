@@ -1,5 +1,16 @@
 import type { LucideIcon } from "lucide-react"
-import { ArrowDownRight, ArrowUpRight, CalendarDays, CheckCircle2, FileSignature, Users } from "lucide-react"
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  CalendarClock,
+  CalendarDays,
+  CircleCheck,
+  ClipboardCheck,
+  FilePenLine,
+  HeartHandshake,
+  Signature,
+  Users,
+} from "lucide-react"
 import type { DashboardKpis, KpiValue } from "@/lib/types/dashboard.types"
 import type { KpiHrefs } from "../hooks/useDashboardLayout"
 import { RowChevron, RowLink } from "./RowLink"
@@ -17,22 +28,22 @@ type Tone = "blue" | "teal" | "violet" | "green"
 
 const TONES: Record<Tone, { card: string; icon: string; ghost: string }> = {
   blue: {
-    card: "border-[#037ECC]/20 from-[#037ECC]/[0.08] to-white",
+    card: "border-sky-200/70 from-sky-50 to-sky-50/30",
     icon: "text-[#037ECC]",
     ghost: "text-[#037ECC]/15",
   },
   teal: {
-    card: "border-teal-200/70 from-teal-50 to-white",
+    card: "border-teal-200/70 from-teal-50 to-teal-50/30",
     icon: "text-teal-600",
     ghost: "text-teal-500/15",
   },
   violet: {
-    card: "border-violet-200/70 from-violet-50 to-white",
+    card: "border-violet-200/70 from-violet-50 to-violet-50/30",
     icon: "text-violet-600",
     ghost: "text-violet-500/15",
   },
   green: {
-    card: "border-emerald-200/70 from-emerald-50 to-white",
+    card: "border-emerald-200/70 from-emerald-50 to-emerald-50/30",
     icon: "text-emerald-600",
     ghost: "text-emerald-500/15",
   },
@@ -40,8 +51,11 @@ const TONES: Record<Tone, { card: string; icon: string; ghost: string }> = {
 
 interface CardDef {
   key: string
-  label: string
+  /** Título en 2 líneas fijas, como en el diseño: así las 4 tarjetas quedan iguales */
+  label: [string, string]
   icon: LucideIcon
+  /** Ícono de fondo: de la misma familia que `icon`, pero distinto para no repetirlo */
+  ghostIcon: LucideIcon
   tone: Tone
   kpi?: KpiValue
   href?: string
@@ -56,8 +70,9 @@ export function KpiRow({ kpis, isLoading, compact = false, hrefs }: KpiRowProps)
   const cards: CardDef[] = [
     {
       key: "scheduled",
-      label: "Scheduled Sessions",
+      label: ["Scheduled", "Sessions"],
       icon: CalendarDays,
+      ghostIcon: CalendarClock,
       tone: "blue",
       kpi: kpis?.scheduledSessions,
       href: hrefs?.scheduledSessions,
@@ -68,8 +83,9 @@ export function KpiRow({ kpis, isLoading, compact = false, hrefs }: KpiRowProps)
       : [
           {
             key: "clients",
-            label: "Active Clients",
+            label: ["Active", "Clients"] as [string, string],
             icon: Users,
+            ghostIcon: HeartHandshake,
             tone: "teal" as const,
             kpi: kpis?.activeClients,
             href: hrefs?.activeClients,
@@ -78,8 +94,9 @@ export function KpiRow({ kpis, isLoading, compact = false, hrefs }: KpiRowProps)
         ]),
     {
       key: "notes",
-      label: "Notes Pending Signature",
-      icon: FileSignature,
+      label: ["Notes Pending", "Signature"],
+      icon: FilePenLine,
+      ghostIcon: Signature,
       tone: "violet",
       // Llega como conteo pelado; subir es malo
       kpi: typeof notesPending === "number" ? { value: notesPending, higherIsBetter: false } : undefined,
@@ -87,8 +104,9 @@ export function KpiRow({ kpis, isLoading, compact = false, hrefs }: KpiRowProps)
     },
     {
       key: "completed",
-      label: "Completed Sessions",
-      icon: CheckCircle2,
+      label: ["Completed", "Sessions"],
+      icon: CircleCheck,
+      ghostIcon: ClipboardCheck,
       tone: "green",
       kpi: kpis?.completedSessions,
       href: hrefs?.completedSessions,
@@ -102,7 +120,7 @@ export function KpiRow({ kpis, isLoading, compact = false, hrefs }: KpiRowProps)
     return (
       <div className={grid}>
         {cards.map((card) => (
-          <div key={card.key} className="h-[128px] animate-pulse rounded-2xl bg-slate-100" />
+          <div key={card.key} className="h-[150px] animate-pulse rounded-2xl bg-slate-100" />
         ))}
       </div>
     )
@@ -117,7 +135,7 @@ export function KpiRow({ kpis, isLoading, compact = false, hrefs }: KpiRowProps)
   )
 }
 
-function KpiCard({ label, icon: Icon, tone, kpi, href, deltaContext }: Omit<CardDef, "key">) {
+function KpiCard({ label, icon: Icon, ghostIcon: GhostIcon, tone, kpi, href, deltaContext }: Omit<CardDef, "key">) {
   const styles = TONES[tone]
   const direction = kpi?.deltaDirection
   const showDelta = kpi && typeof kpi.deltaPercent === "number" && direction && direction !== "flat"
@@ -128,34 +146,38 @@ function KpiCard({ label, icon: Icon, tone, kpi, href, deltaContext }: Omit<Card
     <RowLink
       href={kpi ? href : undefined}
       className={cn(
-        "relative block overflow-hidden rounded-2xl border bg-gradient-to-br px-5 py-4 shadow-sm",
+        "relative block overflow-hidden rounded-2xl border bg-gradient-to-br px-5 py-5 shadow-sm",
         "transition-all duration-200 ease-out",
         kpi && href && "hover:-translate-y-0.5 hover:shadow-md",
         styles.card,
       )}
     >
       {/* Dentro de la tarjeta y completo: recortado se ve como un error, no como adorno */}
-      <Icon
-        className={cn("pointer-events-none absolute bottom-4 right-5 h-14 w-14", styles.ghost)}
+      <GhostIcon
+        className={cn("pointer-events-none absolute bottom-4 right-5 h-16 w-16", styles.ghost)}
         strokeWidth={1.5}
         aria-hidden
       />
 
-      <div className="relative flex items-start gap-3">
-        <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/80 shadow-sm", styles.icon)}>
-          <Icon className="h-5 w-5" aria-hidden />
-        </span>
-        <span className="pt-0.5 text-sm font-semibold leading-tight text-slate-700">{label}</span>
-        {kpi && href && <RowChevron className="ml-auto mt-0.5" />}
+      {kpi && href && <RowChevron className="absolute right-4 top-4" />}
+
+      {/* Ícono grande sin fondo a la izquierda; título y número en la misma columna */}
+      <div className="relative flex items-start gap-4">
+        <Icon className={cn("mt-0.5 h-14 w-14 shrink-0", styles.icon)} strokeWidth={1.75} aria-hidden />
+        <div className="min-w-0 flex-1 pr-6">
+          {/* 2 líneas siempre (el corte lo fija `label`), así título y número quedan iguales en las 4 tarjetas */}
+          <span className="block whitespace-nowrap text-[21px] font-bold leading-[26px] text-slate-800">
+            {label[0]}
+            <br />
+            {label[1]}
+          </span>
+          <span className="mt-3 block text-[46px] font-extrabold leading-none tracking-tight text-slate-900">
+            {kpi ? kpi.value.toLocaleString("en-US") : "—"}
+          </span>
+        </div>
       </div>
 
-      <div className="relative mt-3 flex items-end gap-2">
-        <span className="text-[34px] font-bold leading-none tracking-tight text-slate-900">
-          {kpi ? kpi.value.toLocaleString("en-US") : "—"}
-        </span>
-      </div>
-
-      <p className="relative mt-1.5 h-4 text-xs">
+      <p className="relative mt-2 h-4 pl-[72px] text-xs">
         {!kpi ? (
           <span className="text-slate-400">Waiting for backend</span>
         ) : showDelta ? (

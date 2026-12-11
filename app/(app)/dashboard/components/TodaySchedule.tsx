@@ -161,12 +161,13 @@ export function TodaySchedule({ appointments, isLoading, error, onRetry, showPro
                             <MoreVertical className="h-4 w-4" />
                           </button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem asChild>
+                        {/* `bg-popover` no existe en el tema: sin fondo explícito el menú queda transparente */}
+                        <DropdownMenuContent align="end" className="min-w-[11rem] rounded-xl border-slate-200 bg-white p-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.12)]">
+                          <DropdownMenuItem asChild className="cursor-pointer rounded-lg px-3 py-2 text-sm text-slate-700 focus:bg-slate-50 focus:text-slate-900">
                             <Link href="/schedules">View in calendar</Link>
                           </DropdownMenuItem>
                           {appointment.clientId && (
-                            <DropdownMenuItem asChild>
+                            <DropdownMenuItem asChild className="cursor-pointer rounded-lg px-3 py-2 text-sm text-slate-700 focus:bg-slate-50 focus:text-slate-900">
                               <Link href={`/clients/${appointment.clientId}/profile`}>Open client</Link>
                             </DropdownMenuItem>
                           )}
