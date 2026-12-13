@@ -310,8 +310,19 @@ export async function getAppointmentNotes(params?: {
   orders?: string[]
   page?: number
   pageSize?: number
+  /**
+   * Solo las notas pendientes de firma del caregiver, con la misma regla que el
+   * KPI "Notes Pending Signature" del dashboard (SCRUM-311 punto 2).
+   */
+  pendingSignature?: boolean
+  /** Alcance del listado pendiente (`company` por defecto en backend); igual al del dashboard */
+  scope?: "company" | "me"
 }): Promise<PaginatedResponse<AppointmentNoteSummary>> {
   const qs = new URLSearchParams()
+  if (params?.pendingSignature) {
+    qs.set("pendingSignature", "true")
+    if (params.scope) qs.set("scope", params.scope)
+  }
   if (params?.filters?.length) {
     for (const f of params.filters) qs.append("filters", f)
   }
@@ -346,6 +357,7 @@ export async function getAppointmentNotes(params?: {
       billingCode: String(e.billingCode ?? ""),
       noteStatus: parseNoteStatus(e as Record<string, unknown>),
       type: (String(e.type ?? "") || undefined) as import("@/lib/types/appointment-note.types").NoteType | undefined,
+      pendingSignature: typeof e.pendingSignature === "boolean" ? e.pendingSignature : undefined,
     })),
     pagination,
   }

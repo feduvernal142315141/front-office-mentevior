@@ -116,7 +116,23 @@ const DEFAULT_SUMMARY: DashboardSummary = {
       HR_DOCUMENT: EXPIRING_ITEMS.filter((i) => i.kind === "HR_DOCUMENT").length,
     },
     clientDocumentsPending: 4,
+    hrDocumentsPending: 2,
+    deniedBatchClaims: 3,
+    newApplicants: 1,
   },
+  clientDocumentsPendingItems: [
+    { ownerId: MOCK_CLIENT_IDS.mateo, ownerName: "Mateo Rivas", pendingCount: 3, documentNames: ["BIP", "IEP", "Medical Referral"], href: clientProfileHref(MOCK_CLIENT_IDS.mateo, "documents") },
+    { ownerId: MOCK_CLIENT_IDS.sofia, ownerName: "Sofía Delgado", pendingCount: 1, documentNames: ["Insurance Card"], href: clientProfileHref(MOCK_CLIENT_IDS.sofia, "documents") },
+  ],
+  hrDocumentsPendingItems: [
+    { ownerId: "66666666-6666-6666-6666-666666666666", ownerName: "Diego Fuentes", pendingCount: 2, documentNames: ["Background Check", "TB Test"] },
+  ],
+  clinicalMonthliesPendingSignature: [
+    { id: "cm1", clientId: MOCK_CLIENT_IDS.tomas, clientName: "Tomás Herrera", startMonthYear: "11/2026", coSignerName: "Laura Méndez", pendingSigners: ["Laura Méndez"], awaitingMySignature: false },
+  ],
+  monthlySupervisionsPendingSignature: [
+    { id: "ms1", clientId: MOCK_CLIENT_IDS.camila, clientName: "Camila Ortiz", requestedReportDate: "202611", pendingSigners: ["You"], awaitingMySignature: true },
+  ],
   kpis: {
     scheduledSessions: { value: 128, deltaPercent: 12, deltaDirection: "up", higherIsBetter: true },
     completedSessions: { value: 110, deltaPercent: 4, deltaDirection: "up", higherIsBetter: true },

@@ -22,12 +22,17 @@ export function toPeriod(from: Date, to: Date): DashboardPeriod {
 }
 
 export interface PeriodPreset {
-  id: "this-week" | "last-week" | "this-month" | "last-month"
+  id: "today" | "this-week" | "last-week" | "this-month" | "last-month"
   label: string
   build: (today: Date) => DashboardPeriod
 }
 
 export const PERIOD_PRESETS: PeriodPreset[] = [
+  {
+    id: "today",
+    label: "Today",
+    build: (today) => toPeriod(today, today),
+  },
   {
     id: "this-week",
     label: "This week",
@@ -56,8 +61,18 @@ export const PERIOD_PRESETS: PeriodPreset[] = [
   },
 ]
 
+function presetById(id: PeriodPreset["id"]): PeriodPreset {
+  return PERIOD_PRESETS.find((preset) => preset.id === id)!
+}
+
+/** Rango de las tarjetas al abrir el dashboard */
 export function defaultPeriod(today = new Date()): DashboardPeriod {
-  return PERIOD_PRESETS[0].build(today)
+  return presetById("this-week").build(today)
+}
+
+/** Solo el día de hoy: el Schedule arranca así (SCRUM-311 punto 3) */
+export function todayPeriod(today = new Date()): DashboardPeriod {
+  return presetById("today").build(today)
 }
 
 export function isSamePeriod(a: DashboardPeriod, b: DashboardPeriod): boolean {

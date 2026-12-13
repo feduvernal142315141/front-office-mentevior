@@ -9,19 +9,21 @@ import { IS_DASHBOARD_MOCKED } from "@/lib/modules/dashboard/services/dashboard.
 import { Button } from "@/components/custom/Button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { ActionCenter } from "./components/ActionCenter"
+import { AttentionPanel } from "./components/AttentionPanel"
 import { AuthorizationUtilization } from "./components/AuthorizationUtilization"
 import { DashboardErrorState } from "./components/DashboardErrorState"
 import { DateRangeSelect } from "./components/DateRangeSelect"
-import { ExpiringList } from "./components/ExpiringList"
 import { KpiRow } from "./components/KpiRow"
 import { LastUpdated } from "./components/LastUpdated"
 import { ScopeToggle } from "./components/ScopeToggle"
-import { TodaySchedule } from "./components/TodaySchedule"
-import { type AttentionFilter, ALL_FILTER, matchesFilter } from "./components/attention-filter"
-import { defaultPeriod } from "./components/period"
+import { ScheduleCard } from "./components/ScheduleCard"
+import { type AttentionFilter, ALL_FILTER } from "./components/attention-filter"
+import { defaultPeriod, formatPeriod, isSamePeriod, todayPeriod } from "./components/period"
+import { buildQuickLinks } from "./components/quick-links"
 import { useDashboardLayout } from "./hooks/useDashboardLayout"
 import { useDashboardScope } from "./hooks/useDashboardScope"
-import { useTodaySchedule } from "./hooks/useTodaySchedule"
+import { useDashboardSchedule } from "./hooks/useDashboardSchedule"
+import { staffManagerHref, toOwnProfileHref } from "@/lib/modules/dashboard/utils/safe-href"
 import { cn } from "@/lib/utils"
 
 function greeting(date = new Date()): string {
@@ -33,19 +35,40 @@ function greeting(date = new Date()): string {
 
 export default function DashboardPage() {
   const { user } = useAuth()
-  const layout = useDashboardLayout()
   const { scope, setScope, canSwitch } = useDashboardScope()
-  const [period, setPeriod] = useState<DashboardPeriod>(() => defaultPeriod())
+  const layout = useDashboardLayout(scope)
+  const [period, setPeriodState] = useState<DashboardPeriod>(() => defaultPeriod())
+  // El Schedule abre con hoy y sigue al rango en cuanto el usuario lo cambia (SCRUM-311 punto 3)
+  const [rangeChosen, setRangeChosen] = useState(false)
+  const setPeriod = useCallback((next: DashboardPeriod) => {
+    setPeriodState(next)
+    setRangeChosen(true)
+  }, [])
+  const scheduleRange = useMemo(() => (rangeChosen ? period : todayPeriod()), [rangeChosen, period])
   const { summary, isLoading, isRefreshing, error, refetch } = useDashboardSummary(scope, period)
-  const schedule = useTodaySchedule({ scope, userId: user?.id, enabled: layout.showTodaySchedule })
+  const schedule = useDashboardSchedule({ scope, userId: user?.id, range: scheduleRange, enabled: layout.showSchedule })
 
   const [detailOpen, setDetailOpen] = useState(false)
   const [filter, setFilter] = useState<AttentionFilter>(ALL_FILTER)
 
-  /** Lo que el rol puede ver: base del Action Center y del panel de detalle */
+  /**
+   * Lo que el rol puede ver: base del Action Center y del panel de detalle. Lo
+   * propio se abre en "My profile", que no pide el permiso de staff.
+   */
   const scopedItems = useMemo(
-    () => (summary?.expiring?.items ?? []).filter((item) => layout.allowedExpiringKinds.includes(item.kind)),
-    [summary?.expiring?.items, layout.allowedExpiringKinds],
+    () =>
+      (summary?.expiring?.items ?? [])
+        .filter((item) => layout.allowedExpiringKinds.includes(item.kind))
+        .map((item) => ({ ...item, href: toOwnProfileHref(item.href, user?.id) })),
+    [summary?.expiring?.items, layout.allowedExpiringKinds, user?.id],
+  )
+
+  const quickLinks = useMemo(() => buildQuickLinks(summary, layout, scope), [summary, layout, scope])
+
+  const hrDocumentGroups = useMemo(
+    () =>
+      summary?.hrDocumentsPendingItems?.map((group) => ({ ...group, href: toOwnProfileHref(group.href, user?.id) })),
+    [summary?.hrDocumentsPendingItems, user?.id],
   )
 
   /** El backend manda el top 20 con el total real aparte: la cola que no llegó */
@@ -55,11 +78,6 @@ export default function DashboardPage() {
     if (backendTotal === undefined || received !== scopedItems.length) return 0
     return Math.max(0, backendTotal - received)
   }, [summary?.expiring?.items?.length, summary?.expiring?.total, scopedItems.length])
-
-  const filteredItems = useMemo(
-    () => scopedItems.filter((item) => matchesFilter(item, filter)),
-    [scopedItems, filter],
-  )
 
   const openDetail = useCallback((next: AttentionFilter) => {
     setFilter(next)
@@ -142,9 +160,11 @@ export default function DashboardPage() {
           >
             <KpiRow kpis={summary?.kpis} isLoading={isLoading} compact={layout.compactKpis} hrefs={layout.kpiHrefs} />
 
-            {layout.showTodaySchedule && (
-              <TodaySchedule
+            {layout.showSchedule && (
+              <ScheduleCard
                 appointments={schedule.appointments}
+                isToday={isSamePeriod(scheduleRange, todayPeriod())}
+                rangeLabel={formatPeriod(scheduleRange)}
                 isLoading={schedule.isLoading}
                 error={schedule.error}
                 onRetry={() => void schedule.refetch()}
@@ -163,10 +183,11 @@ export default function DashboardPage() {
                 items={scopedItems}
                 hasExpiringSection={!!summary?.expiring}
                 allowedKinds={layout.allowedExpiringKinds}
-                notesPendingSignature={summary?.kpis?.notesPendingSignature}
-                notesHref={layout.kpiHrefs.notesPendingSignature}
+                quickLinks={quickLinks}
                 monthlySupervisionsPending={summary?.monthlySupervisionsPendingSignature?.length}
                 clinicalMonthliesPending={summary?.clinicalMonthliesPendingSignature?.length}
+                showMonthlySupervisions={layout.showMonthlySupervisions}
+                showClinicalMonthlies={layout.showClinicalMonthlies}
                 isLoading={isLoading}
                 onOpenDetail={openDetail}
               />
@@ -185,15 +206,28 @@ export default function DashboardPage() {
             <SheetDescription>Everything that needs follow-up, most urgent first.</SheetDescription>
           </SheetHeader>
           <div className="p-4 sm:p-5">
-            <ExpiringList
-              items={filteredItems}
+            <AttentionPanel
+              items={scopedItems}
+              hasExpiringData={!!summary?.expiring}
+              truncatedCount={truncatedCount}
+              quickLinks={quickLinks}
+              clientDocuments={{
+                visible: layout.allowedExpiringKinds.includes("CLIENT_DOCUMENT"),
+                count: summary?.actionCenter?.clientDocumentsPending,
+                groups: summary?.clientDocumentsPendingItems,
+                fallbackHref: "/clients",
+              }}
+              hrDocuments={{
+                visible: layout.allowedExpiringKinds.includes("HR_DOCUMENT"),
+                count: summary?.actionCenter?.hrDocumentsPending,
+                groups: hrDocumentGroups,
+                fallbackHref: scope === "me" && user?.id ? staffManagerHref(user.id, "documents", user.id) : "/users",
+              }}
               monthlySupervisionItems={summary?.monthlySupervisionsPendingSignature}
               clinicalMonthlyItems={summary?.clinicalMonthliesPendingSignature}
-              hasData={!!summary?.expiring}
-              truncatedCount={truncatedCount}
               isLoading={isLoading}
               filter={filter}
-              onClearFilter={() => setFilter(ALL_FILTER)}
+              onShowAll={() => setFilter(ALL_FILTER)}
             />
           </div>
         </SheetContent>

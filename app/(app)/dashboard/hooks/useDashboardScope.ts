@@ -3,8 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import type { DashboardScope } from "@/lib/types/dashboard.types"
 import { useAuth } from "@/lib/hooks/use-auth"
-import { usePermission } from "@/lib/hooks/use-permission"
-import { PermissionModule } from "@/lib/utils/permissions-new"
+import { canViewCompanyScope } from "@/lib/utils/company-access"
 
 const STORAGE_KEY = "dashboard:scope"
 
@@ -27,12 +26,11 @@ function readStoredScope(): DashboardScope | null {
  *
  * El backend decide de verdad —un rol no administrativo que pida `company`
  * recibe igual sus propios datos— así que esto es una **preferencia**, no un
- * permiso. Por eso el selector sólo se ofrece a quien alcanza el módulo de
- * staff: para el resto las dos opciones devolverían lo mismo y el control sería
- * decorativo.
+ * permiso.
  *
- * Y por eso mismo quien no puede cambiarlo pide `me` en vez de `company`: es la
- * petición honesta, y evita depender de que el backend degrade bien.
+ * El selector solo se ofrece a SuperAdmin o al tipo de miembro Administration,
+ * la misma regla que aplica backend (SCRUM-311 punto 10). Los demás solo ven
+ * "Just me" y piden `me`, que es la petición honesta.
  *
  * **Empieza en `null` a propósito.** El alcance depende de permisos, que salen
  * del store de auth rehidratado, y de la preferencia guardada, que sólo existe
@@ -40,20 +38,17 @@ function readStoredScope(): DashboardScope | null {
  * corregirlo enseguida: dos requests y un parpadeo de datos ajenos.
  */
 export function useDashboardScope(): DashboardScopeState {
-  const { hydrated } = useAuth()
-  const permission = usePermission()
+  const { hydrated, user } = useAuth()
 
-  const canSwitch = useMemo(
-    () => permission.view(PermissionModule.USERS_PROVIDERS),
-    [permission],
-  )
+  const canSwitch = useMemo(() => canViewCompanyScope(user), [user])
 
   const [scope, setScopeState] = useState<DashboardScope | null>(null)
 
   useEffect(() => {
     if (!hydrated) return
     // Se resuelve una sola vez; después manda la elección del usuario.
-    setScopeState((current) => current ?? readStoredScope() ?? (canSwitch ? "company" : "me"))
+    // Sin acceso a Company, una preferencia "company" guardada no aplica
+    setScopeState((current) => current ?? (canSwitch ? (readStoredScope() ?? "company") : "me"))
   }, [hydrated, canSwitch])
 
   // Red de seguridad: si el rol cambia y deja de alcanzar, la preferencia

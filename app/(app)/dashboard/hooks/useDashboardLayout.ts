@@ -4,6 +4,8 @@ import { useMemo } from "react"
 import type { ExpiringKind } from "@/lib/types/dashboard.types"
 import { usePermission } from "@/lib/hooks/use-permission"
 import { PermissionModule } from "@/lib/utils/permissions-new"
+import type { DashboardScope } from "@/lib/types/dashboard.types"
+import { notesPendingSignatureHref } from "../components/quick-links"
 
 /**
  * A dónde manda cada KPI al hacer click. `undefined` = el tile no navega, sea
@@ -19,8 +21,14 @@ export interface KpiHrefs {
 
 export interface DashboardLayout {
   showAuthorizationUtilization: boolean
-  /** Today's Schedule usa el listado del calendario: sin permiso, no se monta */
-  showTodaySchedule: boolean
+  /** El Schedule usa el listado del calendario: sin permiso, no se monta */
+  showSchedule: boolean
+  /** Filas de firmas pendientes del Action Center (SCRUM-311 punto 7) */
+  showClinicalMonthlies: boolean
+  showMonthlySupervisions: boolean
+  /** Filas de Company Configuration en la vista Company (SCRUM-311 punto 12) */
+  canSeeDeniedBatchClaims: boolean
+  canSeeApplicants: boolean
   /** Fila de KPIs reducida cuando el rol no tiene alcance sobre clientes */
   compactKpis: boolean
   /** Tipos de vencimiento que este rol puede ver */
@@ -43,7 +51,7 @@ export interface DashboardLayout {
  * ⚠️ Esto es UX, no seguridad: el scope real por rol lo tiene que aplicar el
  * backend en el propio endpoint.
  */
-export function useDashboardLayout(): DashboardLayout {
+export function useDashboardLayout(scope: DashboardScope | null): DashboardLayout {
   const permission = usePermission()
 
   return useMemo(() => {
@@ -59,15 +67,22 @@ export function useDashboardLayout(): DashboardLayout {
 
     return {
       showAuthorizationUtilization: canSeeClients,
-      showTodaySchedule: canSeeSchedule,
+      showSchedule: canSeeSchedule,
+      showClinicalMonthlies: permission.view(PermissionModule.CLINICAL_MONTHLY),
+      showMonthlySupervisions: permission.view(PermissionModule.MONTHLY_SUPERVISIONS),
+      canSeeDeniedBatchClaims: permission.view(PermissionModule.BILLED_CLAIMS),
+      canSeeApplicants: permission.view(PermissionModule.APPLICANTS),
       compactKpis: !canSeeClients,
       allowedExpiringKinds,
       kpiHrefs: {
         scheduledSessions: canSeeSchedule ? "/schedules" : undefined,
         completedSessions: canSeeSchedule ? "/schedules" : undefined,
         activeClients: canSeeClients ? "/clients" : undefined,
-        notesPendingSignature: permission.view(PermissionModule.SESSION_NOTE) ? "/session-note" : undefined,
+        // Abre Session Notes con solo las notas sin firma (SCRUM-311 punto 2)
+        notesPendingSignature: permission.view(PermissionModule.SESSION_NOTE)
+          ? notesPendingSignatureHref(scope)
+          : undefined,
       },
     }
-  }, [permission])
+  }, [permission, scope])
 }

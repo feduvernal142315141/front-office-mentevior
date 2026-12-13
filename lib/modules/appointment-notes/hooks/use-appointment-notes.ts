@@ -10,6 +10,8 @@ interface UseAppointmentNotesParams {
   orders?: string[]
   page?: number
   pageSize?: number
+  pendingSignature?: boolean
+  scope?: "company" | "me"
 }
 
 interface UseAppointmentNotesReturn {
@@ -30,6 +32,8 @@ export function useAppointmentNotes(params?: UseAppointmentNotesParams): UseAppo
   const ordersKey = params?.orders?.join(",") ?? ""
   const page = params?.page ?? 0
   const pageSize = params?.pageSize ?? 10
+  const pendingSignature = params?.pendingSignature ?? false
+  const scope = params?.scope
 
   const fetchData = useCallback(async () => {
     setIsLoading(true)
@@ -40,6 +44,8 @@ export function useAppointmentNotes(params?: UseAppointmentNotesParams): UseAppo
         orders: params?.orders,
         page,
         pageSize,
+        pendingSignature,
+        scope,
       })
       setNotes(result.entities)
       setPagination(result.pagination)
@@ -50,7 +56,7 @@ export function useAppointmentNotes(params?: UseAppointmentNotesParams): UseAppo
     } finally {
       setIsLoading(false)
     }
-  }, [filtersKey, ordersKey, page, pageSize])
+  }, [filtersKey, ordersKey, page, pageSize, pendingSignature, scope])
 
   useEffect(() => {
     void fetchData()

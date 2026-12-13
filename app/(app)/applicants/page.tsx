@@ -1,5 +1,6 @@
 "use client"
 
+import { Suspense } from "react"
 import { UserPlus } from "lucide-react"
 import { ApplicantsTable } from "./components/ApplicantsTable"
 
@@ -19,7 +20,10 @@ export default function ApplicantsPage() {
           </div>
         </div>
 
-        <ApplicantsTable />
+        {/* La tabla lee `?status=` de la URL */}
+        <Suspense fallback={null}>
+          <ApplicantsTable />
+        </Suspense>
       </div>
     </div>
   )
