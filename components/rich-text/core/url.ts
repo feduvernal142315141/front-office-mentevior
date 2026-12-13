@@ -1,8 +1,11 @@
 /** Protocols a link may use. Anything else (javascript:, data:, vbscript:, file:) is rejected */
 export const LINK_PROTOCOLS = ["http:", "https:", "mailto:", "tel:"] as const
 
-/** Protocols an image may load from by default */
-export const IMAGE_PROTOCOLS = ["https:", "http:"] as const
+/**
+ * Protocols an image may load from by default. Only HTTPS: backend rejects http:, blob:, data:
+ * and base64 images when the HTML is saved.
+ */
+export const IMAGE_PROTOCOLS = ["https:"] as const
 
 function parse(value: string): URL | null {
   try {

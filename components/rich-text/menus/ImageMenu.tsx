@@ -14,7 +14,6 @@ import {
   FlipHorizontal2,
   FlipVertical2,
   ImageUp,
-  Link2,
   MoreHorizontal,
   Proportions,
   RotateCcw,
@@ -36,7 +35,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { IMAGE_ASPECTS, normalizeAngle, widthAfterRotation } from "../core/image-geometry"
-import { normalizeLinkUrl } from "../core/url"
 import type { FigureImageAttrs, ImageAlign, ImageFrame, ImageWrap } from "../extensions/figure-image"
 import { POPOVER_CLASS, ToolbarButton, ToolbarSeparator } from "../toolbar/primitives"
 
@@ -70,7 +68,7 @@ function useBubbleContainer() {
 
 /**
  * Everything you can do to a selected image, grouped so the bar stays short:
- * position and text wrap · size · rotate and flip · crop · style · link · alt text · more.
+ * position and text wrap · size · rotate and flip · crop · style · alt text · more.
  */
 export function ImageMenu({
   editor,
@@ -206,15 +204,6 @@ export function ImageMenu({
 
       <Popover>
         <PopoverTrigger asChild>
-          <ToolbarButton icon={Link2} label={attrs?.href ? "Edit image link" : "Link the image"} active={!!attrs?.href} />
-        </PopoverTrigger>
-        <PopoverContent container={container} className={cn(POPOVER_CLASS, "w-[280px]")}>
-          <ImageLinkForm initial={attrs?.href ?? ""} onSave={(href) => update({ href })} />
-        </PopoverContent>
-      </Popover>
-
-      <Popover>
-        <PopoverTrigger asChild>
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}
@@ -297,57 +286,6 @@ function AltTextForm({ initial, onSave }: { initial: string; onSave: (alt: strin
         className="w-full resize-none rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
       />
       <div className="flex justify-end">
-        <button type="submit" className="h-8 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700">
-          Save
-        </button>
-      </div>
-    </form>
-  )
-}
-
-function ImageLinkForm({ initial, onSave }: { initial: string; onSave: (href: string | null) => void }) {
-  const [url, setUrl] = useState(initial)
-  const [error, setError] = useState<string | null>(null)
-  return (
-    <form
-      className="space-y-2"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (!url.trim()) {
-          onSave(null)
-          return
-        }
-        const href = normalizeLinkUrl(url)
-        if (!href) {
-          setError("Enter a valid web address")
-          return
-        }
-        onSave(href)
-      }}
-    >
-      <label className="text-xs font-medium text-slate-600" htmlFor="rte-image-link">
-        Link (opens in a new tab)
-      </label>
-      <input
-        id="rte-image-link"
-        value={url}
-        onChange={(e) => {
-          setUrl(e.target.value)
-          setError(null)
-        }}
-        placeholder="https://example.com"
-        aria-invalid={!!error}
-        className="h-9 w-full rounded-lg border border-slate-200 px-3 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 aria-[invalid=true]:border-red-400"
-      />
-      {error && <p className="text-xs text-red-600">{error}</p>}
-      <div className="flex justify-between">
-        {initial ? (
-          <button type="button" onClick={() => onSave(null)} className="h-8 rounded-lg px-2 text-xs font-medium text-red-600 hover:bg-red-50">
-            Remove link
-          </button>
-        ) : (
-          <span />
-        )}
         <button type="submit" className="h-8 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700">
           Save
         </button>

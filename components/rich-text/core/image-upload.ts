@@ -9,6 +9,8 @@ const listeners = new Set<Listener>()
 
 export const uploadProgress = {
   get: (id: string) => progress.get(id),
+  /** How many uploads are in flight on the page; a form must not save while one is */
+  count: () => progress.size,
   subscribe: (listener: Listener) => {
     listeners.add(listener)
     return () => listeners.delete(listener)

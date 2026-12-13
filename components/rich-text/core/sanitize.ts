@@ -135,7 +135,7 @@ export function canSanitize(): boolean {
 
 /**
  * Sanitizes stored or external HTML with the editor's allowlist.
- * `extraImageProtocols` lets a screen accept e.g. "blob:" previews; https/http are always allowed.
+ * `extraImageProtocols` lets a screen accept e.g. "blob:" previews; https is always allowed.
  * On the server (no DOM) it returns "" so nothing unsanitized is ever rendered.
  */
 export function sanitizeRichText(html: string, options: { extraImageProtocols?: readonly string[] } = {}): string {

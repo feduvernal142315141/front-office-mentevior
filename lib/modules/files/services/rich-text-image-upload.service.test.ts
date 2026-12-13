@@ -62,4 +62,21 @@ describe("uploadRichTextImage", () => {
     }
     expect(message).toBe("Unsupported image")
   })
+
+  it("hides Spring's NoResourceFoundException when the endpoint isn't deployed (500)", async () => {
+    post.mockImplementation(async () => {
+      throw httpError(500, {
+        message:
+          "No static resource files/images. On ResourceHttpRequestHandler.java LINE 585 org.springframework.web.servlet.resource.NoResourceFoundException",
+      })
+    })
+    await expect(uploadRichTextImage(file, {})).rejects.toThrow("Image upload isn't available on the server yet.")
+  })
+
+  it("never shows a Java exception to the user", async () => {
+    post.mockImplementation(async () => {
+      throw httpError(500, { message: "NullPointerException at FileService.java LINE 12" })
+    })
+    await expect(uploadRichTextImage(file, {})).rejects.toThrow("The server couldn't save the image. Try again in a moment.")
+  })
 })

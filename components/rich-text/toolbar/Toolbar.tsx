@@ -85,7 +85,6 @@ export interface ToolbarProps {
   imagePolicy: RichTextImagePolicy
   canUploadImages: boolean
   onImageFiles: (files: File[]) => void
-  onImageUrl: (src: string, alt: string) => void
   searchOpen: boolean
   onToggleSearch: () => void
   fullscreen: boolean
@@ -267,7 +266,7 @@ interface ToolsProps extends ToolbarProps {
   has: (f: RichTextFeature) => boolean
 }
 
-function PrimaryTools({ editor, state, has, imagePolicy, canUploadImages, onImageFiles, onImageUrl, linkRequest }: ToolsProps) {
+function PrimaryTools({ editor, state, has, imagePolicy, canUploadImages, onImageFiles, linkRequest }: ToolsProps) {
   const chain = () => editor.chain().focus()
   const blockStyle = BLOCK_STYLES.find((s) => s.value === state.blockStyle) ?? BLOCK_STYLES[0]
   const currentAlign = ALIGNMENTS.find((a) => a.value === state.align) ?? ALIGNMENTS[0]
@@ -413,7 +412,7 @@ function PrimaryTools({ editor, state, has, imagePolicy, canUploadImages, onImag
         {has("image") && (
           <PopoverTool icon={ImagePlus} label="Insert image">
             {(close) => (
-              <ImageInsertForm canUpload={canUploadImages} policy={imagePolicy} onFiles={onImageFiles} onUrl={onImageUrl} onDone={close} />
+              <ImageInsertForm canUpload={canUploadImages} policy={imagePolicy} onFiles={onImageFiles} onDone={close} />
             )}
           </PopoverTool>
         )}

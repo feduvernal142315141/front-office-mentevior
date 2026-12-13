@@ -65,8 +65,6 @@ export interface RichTextImagePolicy {
   accept: string[]
   /** Maximum file size, in megabytes */
   maxSizeMB: number
-  /** Allow inserting an image by URL (https only) */
-  allowUrl: boolean
 }
 
 export interface RichTextEditorProps {

@@ -13,7 +13,7 @@ const COMPACT: RichTextFeature[] = [
   "strike",
   "bulletList",
   "orderedList",
-  "link",
+  // Sin enlaces ni código: el equipo clínico no los usa (pedido 2026-12-12)
   "undoRedo",
   "clearFormatting",
   "counter",
@@ -45,7 +45,6 @@ const FULL: RichTextFeature[] = [
   "fontSize",
   "lineHeight",
   "paragraphSpacing",
-  "codeBlock",
   "searchReplace",
   "pastePlainText",
 ]
@@ -78,5 +77,4 @@ export const VARIANT_HEIGHTS: Record<RichTextVariant, { min: number; max: number
 export const DEFAULT_IMAGE_POLICY: RichTextImagePolicy = {
   accept: ["image/png", "image/jpeg", "image/webp", "image/gif"],
   maxSizeMB: 5,
-  allowUrl: true,
 }

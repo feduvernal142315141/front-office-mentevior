@@ -10,15 +10,28 @@ interface UploadImageResponse {
   data?: { url?: string }
 }
 
+/** Texto interno del servidor (clases Java, trazas) que no se le muestra a quien usa la app */
+function isTechnicalMessage(message: string): boolean {
+  return /\.java\b|org\.springframework|Exception\b|\bat [\w.$]+\(/.test(message)
+}
+
 function messageFor(error: unknown): string {
   if (!axios.isAxiosError(error)) return error instanceof Error ? error.message : "Unexpected error."
   if (axios.isCancel(error)) return "The upload was cancelled."
   const status = error.response?.status
   const serverMessage = (error.response?.data as { message?: string } | undefined)?.message
-  if (status === 404 || status === 405) return "Image upload isn't available on the server yet."
-  if (status === 413) return "The image is too large for the server."
-  if (status === 415) return "The server doesn't accept this image type."
-  if (serverMessage) return serverMessage
+  // Endpoint sin desplegar: Spring responde 404/405, o 500 con NoResourceFoundException
+  if (status === 404 || status === 405 || (serverMessage && /no static resource|NoResourceFound/i.test(serverMessage))) {
+    return "Image upload isn't available on the server yet."
+  }
+  // Un 5xx no trae un mensaje para el usuario (suele ser la excepción de Java): texto propio
+  if (status && status >= 500) return "The server couldn't save the image. Try again in a moment."
+  // Backend manda `message` cuando lo tiene; si no, los textos de su tabla de errores
+  if (serverMessage && !isTechnicalMessage(serverMessage)) return serverMessage
+  if (status === 400) return "Select a valid image file."
+  if (status === 413) return "The image is larger than 5 MB. Use a smaller one."
+  if (status === 415) return "Use a PNG, JPEG, WEBP or GIF image."
+  if (status === 422) return "The image is damaged or too large in pixels or frames. Try another one or reduce it."
   return status ? `The server responded with ${status}.` : "Check your connection and try again."
 }
 

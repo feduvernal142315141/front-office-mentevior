@@ -77,6 +77,14 @@ export function richTextToPlainText(value: string | null | undefined): string {
     .trim()
 }
 
+/** Backend limit per rich text field: 64 KiB of UTF-8 HTML, image URLs included */
+export const RICH_TEXT_MAX_BYTES = 64 * 1024
+
+/** UTF-8 size of the HTML that will be sent */
+export function richTextByteLength(value: string | null | undefined): number {
+  return value ? new TextEncoder().encode(value).length : 0
+}
+
 export function countWords(text: string): number {
   const words = text.trim().match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)
   return words ? words.length : 0

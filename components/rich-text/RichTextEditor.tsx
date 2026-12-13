@@ -8,9 +8,8 @@ import { NodeSelection } from "@tiptap/pm/state"
 import { cn } from "@/lib/utils"
 import { toast } from "@/lib/compat/sonner"
 import { DEFAULT_IMAGE_POLICY, resolveFeatures, VARIANT_HEIGHTS } from "./config/features"
-import { blockInsertPosition, insertImageFiles, measureImageUrl } from "./core/image-upload"
+import { insertImageFiles } from "./core/image-upload"
 import { escapeHtml, countWords } from "./core/serialize"
-import { isSafeImageUrl } from "./core/url"
 import { serializeEditor, useRichTextEditor } from "./hooks/use-rich-text-editor"
 import { LinkBubbleMenu, TableBubbleMenu, TextBubbleMenu } from "./menus/BubbleMenus"
 import { ImageMenu } from "./menus/ImageMenu"
@@ -154,19 +153,6 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
     [editor, onImageUpload, imagePolicy, onImageError],
   )
 
-  const onImageUrl = useCallback(
-    async (src: string, alt: string) => {
-      if (!editor || !isSafeImageUrl(src)) return
-      const position = blockInsertPosition(editor)
-      const naturalRatio = await measureImageUrl(src)
-      if (editor.isDestroyed) return
-      const image = { type: "image", attrs: { src, alt, naturalRatio } }
-      if (position !== undefined) editor.chain().focus().insertContentAt(position, image).run()
-      else editor.chain().focus().insertImage({ src, alt, naturalRatio }).run()
-    },
-    [editor],
-  )
-
   // The new image is uploaded next to the old one; the old one goes away only once the
   // upload succeeded, so a failed replace never loses the original
   const onReplaceImage = useCallback(
@@ -251,7 +237,6 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
           imagePolicy={imagePolicy}
           canUploadImages={!!onImageUpload}
           onImageFiles={onImageFiles}
-          onImageUrl={onImageUrl}
           searchOpen={searchOpen}
           onToggleSearch={toggleSearch}
           fullscreen={fullscreen}

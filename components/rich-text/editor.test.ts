@@ -57,8 +57,8 @@ describe("persistence: save → reload keeps everything", () => {
       "<sub>2</sub>",
       /color: (#dc2626|rgb\(220, 38, 38\))/,
       /background-color: (#bbf7d0|rgb\(187, 247, 208\))/,
-      'href="https://mentevior.com"',
-      'target="_blank"',
+      // Links are not part of the editor: only their text survives
+      "link</p>",
       'data-checked="true"',
       'data-border="strong"',
       'colspan="2"',
@@ -159,12 +159,12 @@ describe("editing", () => {
     expect(editor.getText()).toBe("Hello hello HELLO")
   })
 
-  it("rejects javascript: links", () => {
-    const editor = makeEditor('<p><a href="javascript:alert(1)">x</a></p>')
-    expect(serializeEditor(editor)).toBe("<p>x</p>")
-    editor.commands.selectAll()
-    editor.commands.setLink({ href: "javascript:alert(1)" })
-    expect(serializeEditor(editor)).toBe("<p>x</p>")
+  it("keeps only the text of links and code (both tools were removed)", () => {
+    const editor = makeEditor('<p><a href="https://mentevior.com">x</a> <code>y</code></p><pre><code>z</code></pre>')
+    const html = serializeEditor(editor)
+    expect(html).not.toMatch(/<a\b|<code|<pre/)
+    expect(editor.getText()).toContain("x")
+    expect(editor.getText()).toContain("z")
   })
 })
 

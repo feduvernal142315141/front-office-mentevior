@@ -4,7 +4,7 @@ import { memo, useCallback, useMemo, useRef } from "react"
 // Imports directos (no desde el índice): el índice también exporta el editor sin carga diferida
 import { RichTextEditorLazy } from "@/components/rich-text/lazy"
 import { VARIANT_FEATURES } from "@/components/rich-text/config/features"
-import { isRichTextEmpty } from "@/components/rich-text/core/serialize"
+import { isRichTextEmpty, richTextByteLength, RICH_TEXT_MAX_BYTES } from "@/components/rich-text/core/serialize"
 import type { RichTextFeatureOverrides, RichTextVariant } from "@/components/rich-text/types"
 import { uploadRichTextImage } from "@/lib/modules/files/services/rich-text-image-upload.service"
 import { cn } from "@/lib/utils"
@@ -59,6 +59,9 @@ export function FloatingRichText({
 }: FloatingRichTextProps) {
   const empty = isRichTextEmpty(value)
   const showGuidance = !!guidance && empty && !disabled
+  // Backend rejects (422) a field over 64 KiB of HTML; signed image URLs count toward it
+  const bytes = richTextByteLength(value)
+  const tooLong = bytes > RICH_TEXT_MAX_BYTES
 
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
@@ -82,7 +85,7 @@ export function FloatingRichText({
         onBlur={handleBlur}
         placeholder={placeholder ?? (guidance ? "Start typing — see the guidance below" : undefined)}
         required={required}
-        hasError={hasError}
+        hasError={hasError || tooLong}
         maxLength={maxLength}
         disabled={disabled}
         variant={variant ?? "standard"}
@@ -95,6 +98,13 @@ export function FloatingRichText({
         <div className="mt-2 rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-3">
           <GuidanceContent guidance={guidance} />
         </div>
+      )}
+
+      {tooLong && !disabled && (
+        <p className="mt-1.5 text-xs font-medium text-red-600" role="alert">
+          This field is too long to save ({Math.ceil(bytes / 1024)} KB of {RICH_TEXT_MAX_BYTES / 1024} KB). Remove an
+          image or shorten the text.
+        </p>
       )}
 
       {showLengthCounter && !disabled && (
