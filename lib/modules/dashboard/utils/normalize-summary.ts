@@ -6,10 +6,12 @@ import type {
   ExpiringKind,
   KpiValue,
   MonthlySupervisionPendingSignature,
+  PendingDocumentsGroup,
+  PendingSignatureParties,
   Severity,
   TrendPoint,
 } from "@/lib/types/dashboard.types"
-import { toClientHref, toInternalHref } from "./safe-href"
+import { toClientHref, toStaffHref } from "./safe-href"
 import { severityFromDaysRemaining, severityFromPercentUsed } from "./severity"
 
 /**
@@ -124,6 +126,8 @@ function normalizeExpiringItem(raw: unknown, index: number): ExpiringItem | unde
   if (!kind || !title) return undefined
 
   const daysRemaining = toInt(raw.daysRemaining)
+  const userId = toText(raw.userId)
+  const clientId = toText(raw.clientId)
 
   return {
     id: toText(raw.id) ?? `${kind}-${index}`,
@@ -135,14 +139,61 @@ function normalizeExpiringItem(raw: unknown, index: number): ExpiringItem | unde
     // El backend manda `severity`; si faltara se deriva con los mismos umbrales
     // que ya usa el front, y la lista sigue ordenando bien.
     severity: toSeverity(raw.severity) ?? severityFromDaysRemaining(daysRemaining),
-    // Los vencimientos de cliente se atienden en un paso concreto de su perfil;
-    // los de staff (credenciales, RRHH) van a otras pantallas y pasan derecho.
+    // Los vencimientos de cliente se atienden en un paso concreto de su perfil y
+    // los de staff en una pestaña de la ficha del dueño. Sin `href`, el enlace se
+    // arma con el id del dueño: una credencial sin enlace era el punto 9 de SCRUM-311.
     href:
       kind === "PRIOR_AUTHORIZATION"
-        ? toClientHref(raw.href, "priorAuth")
+        ? toClientHref(raw.href, "priorAuth", clientId)
         : kind === "CLIENT_DOCUMENT"
-          ? toClientHref(raw.href, "documents")
-          : toInternalHref(raw.href),
+          ? toClientHref(raw.href, "documents", clientId)
+          : kind === "CREDENTIAL"
+            ? toStaffHref(raw.href, "credentials", userId)
+            : toStaffHref(raw.href, "documents", userId),
+    userId,
+    clientId,
+  }
+}
+
+function toTextList(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const list = value.map(toText).filter((text): text is string => text !== undefined)
+  return list.length > 0 ? list : undefined
+}
+
+function normalizePendingDocumentsGroup(
+  raw: unknown,
+  buildHref: (value: unknown, ownerId: string) => string | undefined,
+): PendingDocumentsGroup | undefined {
+  if (!isObject(raw)) return undefined
+  const ownerId = toText(raw.ownerId)
+  const ownerName = toText(raw.ownerName)
+  const pendingCount = toCount(raw.pendingCount)
+  if (!ownerId || !ownerName || !pendingCount) return undefined
+  return {
+    ownerId,
+    ownerName,
+    pendingCount,
+    documentNames: toTextList(raw.documentNames),
+    href: buildHref(raw.href, ownerId),
+  }
+}
+
+function normalizePendingDocumentsList(
+  value: unknown,
+  buildHref: (value: unknown, ownerId: string) => string | undefined,
+): PendingDocumentsGroup[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  return value
+    .map((raw) => normalizePendingDocumentsGroup(raw, buildHref))
+    .filter((group): group is PendingDocumentsGroup => group !== undefined)
+}
+
+/** Quién falta por firmar (puntos 7 y 11): se lee igual en supervisiones y clinical monthlies */
+function normalizeSignatureParties(raw: Json): PendingSignatureParties {
+  return {
+    pendingSigners: toTextList(raw.pendingSigners),
+    awaitingMySignature: typeof raw.awaitingMySignature === "boolean" ? raw.awaitingMySignature : undefined,
   }
 }
 
@@ -203,6 +254,7 @@ function normalizeMonthlySupervisionPendingSignature(
     clientName,
     requestedReportDate: toText(raw.requestedReportDate),
     createAt: toText(raw.createAt),
+    ...normalizeSignatureParties(raw),
   }
 }
 
@@ -222,6 +274,7 @@ function normalizeClinicalMonthlyPendingSignature(
     createAt: toText(raw.createAt),
     supervisorName: toText(raw.supervisorName),
     coSignerName: toText(raw.coSignerName) ?? toText(raw.supervisorName),
+    ...normalizeSignatureParties(raw),
   }
 }
 
@@ -277,8 +330,21 @@ export function normalizeDashboardSummary(payload: unknown): DashboardSummary {
       criticalCount: toInt(root.actionCenter.criticalCount),
       byKind,
       clientDocumentsPending: toCount(root.actionCenter.clientDocumentsPending),
+      hrDocumentsPending: toCount(root.actionCenter.hrDocumentsPending),
+      deniedBatchClaims: toCount(root.actionCenter.deniedBatchClaims),
+      newApplicants: toCount(root.actionCenter.newApplicants),
     }
   }
+
+  const clientDocuments = normalizePendingDocumentsList(root.clientDocumentsPendingItems, (href, clientId) =>
+    toClientHref(href, "documents", clientId),
+  )
+  if (clientDocuments) summary.clientDocumentsPendingItems = clientDocuments
+
+  const hrDocuments = normalizePendingDocumentsList(root.hrDocumentsPendingItems, (href, userId) =>
+    toStaffHref(href, "documents", userId),
+  )
+  if (hrDocuments) summary.hrDocumentsPendingItems = hrDocuments
 
   if (isObject(root.kpis)) {
     const kpis = {

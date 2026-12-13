@@ -24,29 +24,11 @@ interface KpiRowProps {
   hrefs?: KpiHrefs
 }
 
-type Tone = "blue" | "teal" | "violet" | "green"
-
-const TONES: Record<Tone, { card: string; icon: string; ghost: string }> = {
-  blue: {
-    card: "border-sky-200/70 from-sky-50 to-sky-50/30",
-    icon: "text-[#037ECC]",
-    ghost: "text-[#037ECC]/15",
-  },
-  teal: {
-    card: "border-teal-200/70 from-teal-50 to-teal-50/30",
-    icon: "text-teal-600",
-    ghost: "text-teal-500/15",
-  },
-  violet: {
-    card: "border-violet-200/70 from-violet-50 to-violet-50/30",
-    icon: "text-violet-600",
-    ghost: "text-violet-500/15",
-  },
-  green: {
-    card: "border-emerald-200/70 from-emerald-50 to-emerald-50/30",
-    icon: "text-emerald-600",
-    ghost: "text-emerald-500/15",
-  },
+/** Las 4 tarjetas comparten el azul de la marca (SCRUM-311 punto 1) */
+const CARD_STYLES = {
+  card: "border-sky-200/70 from-sky-50 to-sky-50/30",
+  icon: "text-[#037ECC]",
+  ghost: "text-[#037ECC]/15",
 }
 
 interface CardDef {
@@ -56,7 +38,6 @@ interface CardDef {
   icon: LucideIcon
   /** Ícono de fondo: de la misma familia que `icon`, pero distinto para no repetirlo */
   ghostIcon: LucideIcon
-  tone: Tone
   kpi?: KpiValue
   href?: string
   /** Texto bajo el número cuando hay variación: contra qué se compara */
@@ -73,7 +54,6 @@ export function KpiRow({ kpis, isLoading, compact = false, hrefs }: KpiRowProps)
       label: ["Scheduled", "Sessions"],
       icon: CalendarDays,
       ghostIcon: CalendarClock,
-      tone: "blue",
       kpi: kpis?.scheduledSessions,
       href: hrefs?.scheduledSessions,
       deltaContext: "vs. previous period",
@@ -86,7 +66,6 @@ export function KpiRow({ kpis, isLoading, compact = false, hrefs }: KpiRowProps)
             label: ["Active", "Clients"] as [string, string],
             icon: Users,
             ghostIcon: HeartHandshake,
-            tone: "teal" as const,
             kpi: kpis?.activeClients,
             href: hrefs?.activeClients,
             deltaContext: "vs. previous month",
@@ -97,7 +76,6 @@ export function KpiRow({ kpis, isLoading, compact = false, hrefs }: KpiRowProps)
       label: ["Notes Pending", "Signature"],
       icon: FilePenLine,
       ghostIcon: Signature,
-      tone: "violet",
       // Llega como conteo pelado; subir es malo
       kpi: typeof notesPending === "number" ? { value: notesPending, higherIsBetter: false } : undefined,
       href: hrefs?.notesPendingSignature,
@@ -107,7 +85,6 @@ export function KpiRow({ kpis, isLoading, compact = false, hrefs }: KpiRowProps)
       label: ["Completed", "Sessions"],
       icon: CircleCheck,
       ghostIcon: ClipboardCheck,
-      tone: "green",
       kpi: kpis?.completedSessions,
       href: hrefs?.completedSessions,
       deltaContext: "vs. previous period",
@@ -135,8 +112,8 @@ export function KpiRow({ kpis, isLoading, compact = false, hrefs }: KpiRowProps)
   )
 }
 
-function KpiCard({ label, icon: Icon, ghostIcon: GhostIcon, tone, kpi, href, deltaContext }: Omit<CardDef, "key">) {
-  const styles = TONES[tone]
+function KpiCard({ label, icon: Icon, ghostIcon: GhostIcon, kpi, href, deltaContext }: Omit<CardDef, "key">) {
+  const styles = CARD_STYLES
   const direction = kpi?.deltaDirection
   const showDelta = kpi && typeof kpi.deltaPercent === "number" && direction && direction !== "flat"
   const isGood = showDelta ? (direction === "up") === (kpi.higherIsBetter ?? true) : null

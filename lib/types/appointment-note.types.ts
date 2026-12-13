@@ -59,6 +59,8 @@ export interface AppointmentNoteSummary {
   billingCode: string
   noteStatus?: NoteStatus
   type?: NoteType
+  /** La cita ya terminó y falta la firma del caregiver (mismo criterio que el dashboard) */
+  pendingSignature?: boolean
 }
 
 export interface AppointmentNoteProviderFilterOption {

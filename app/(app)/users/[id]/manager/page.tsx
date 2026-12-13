@@ -2,7 +2,9 @@
 
 import { use, useState, useCallback } from "react"
 import { Settings, FileText, Award, Sliders } from "lucide-react"
+import { useSearchParams } from "next/navigation"
 import { Card } from "@/components/custom/Card"
+import { initialManagerTab } from "@/app/(app)/my-profile/manager/manager-tabs"
 import { Tabs, type TabItem } from "@/components/custom/Tabs"
 import { GeneralInformationForm } from "@/app/(app)/my-profile/manager/general-information/components/GeneralInformationForm"
 import { CredentialsSignatureOverview } from "@/app/(app)/my-profile/manager/credentials-signature/components/CredentialsSignatureOverview"
@@ -20,7 +22,9 @@ export default function UserManagerPage({ params }: UserManagerPageProps) {
   const { id } = use(params)
   const { requiredOptions } = useAuth()
   const { user: selectedUser } = useUserById(id)
-  const [activeTab, setActiveTab] = useState("general")
+  // El dashboard enlaza a una pestaña concreta: `?tab=credentials` o `?tab=documents`
+  const searchParams = useSearchParams()
+  const [activeTab, setActiveTab] = useState<string>(() => initialManagerTab(searchParams.get("tab")))
   const [documentsAlertCount, setDocumentsAlertCount] = useState(0)
 
   const showProfessionalInformation = selectedUser?.professionalInformation ?? requiredOptions.professionalInformation
@@ -94,7 +98,7 @@ export default function UserManagerPage({ params }: UserManagerPageProps) {
         </div>
 
         <Card variant="elevated" padding="none">
-          <Tabs items={tabs} defaultTab="general" onChange={setActiveTab} />
+          <Tabs items={tabs} defaultTab={tabs.some((tab) => tab.id === activeTab) ? activeTab : "general"} onChange={setActiveTab} />
         </Card>
       </div>
     </div>

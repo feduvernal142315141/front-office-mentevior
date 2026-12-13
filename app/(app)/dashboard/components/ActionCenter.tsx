@@ -8,9 +8,9 @@ import {
   ClipboardSignature,
   FileClock,
   FileText,
+  FolderOpen,
   IdCard,
   ListChecks,
-  NotebookPen,
   ShieldAlert,
   UserRoundCheck,
 } from "lucide-react"
@@ -19,6 +19,7 @@ import { SectionCard } from "@/components/custom/SectionCard"
 import { RowChevron } from "./RowLink"
 import { WidgetSkeleton } from "./WidgetStates"
 import { type AttentionFilter, ALL_FILTER } from "./attention-filter"
+import type { QuickLink } from "./quick-links"
 import { cn } from "@/lib/utils"
 
 interface ActionCenterProps {
@@ -27,10 +28,13 @@ interface ActionCenterProps {
   items: ExpiringItem[]
   hasExpiringSection: boolean
   allowedKinds: ExpiringKind[]
-  notesPendingSignature?: number
-  notesHref?: string
+  /** Pendientes que se resuelven en otra pantalla (notas, billing, applicants) */
+  quickLinks: QuickLink[]
+  /** `undefined` = el backend todavía no manda la lista */
   monthlySupervisionsPending?: number
   clinicalMonthliesPending?: number
+  showMonthlySupervisions: boolean
+  showClinicalMonthlies: boolean
   isLoading?: boolean
   /** Abre el panel con el detalle, filtrado o completo */
   onOpenDetail: (filter: AttentionFilter) => void
@@ -45,6 +49,8 @@ const BADGE_BY_SEVERITY: Record<Severity, string> = {
   good: "bg-emerald-50 text-emerald-700",
 }
 
+const MUTED_BADGE = "bg-slate-100 text-slate-500"
+
 interface Row {
   key: string
   label: string
@@ -57,19 +63,45 @@ interface Row {
   filter?: AttentionFilter
 }
 
+function quickLinkRow(link: QuickLink): Row {
+  return {
+    key: link.key,
+    label: link.label,
+    icon: link.icon,
+    iconClass: link.iconClass,
+    count: link.count,
+    badgeClass: link.count ? "bg-rose-50 text-rose-700" : MUTED_BADGE,
+    href: link.href,
+  }
+}
+
+/** Conteo que solo se resuelve en su pantalla o en el panel; amarillo cuando hay algo */
+function pendingRow(
+  key: string,
+  label: string,
+  icon: LucideIcon,
+  iconClass: string,
+  count: number | undefined,
+  filter: AttentionFilter,
+): Row {
+  return { key, label, icon, iconClass, count, badgeClass: count ? "bg-amber-50 text-amber-700" : MUTED_BADGE, filter }
+}
+
 /**
  * Action Center del rediseño: una fila por tipo de pendiente, con su conteo.
- * Cada fila lleva a donde se resuelve (pantalla o panel de detalle).
+ * Cada fila con algo pendiente lleva a donde se resuelve: otra pantalla o el
+ * panel de detalle filtrado a ese grupo.
  */
 export function ActionCenter({
   summary,
   items,
   hasExpiringSection,
   allowedKinds,
-  notesPendingSignature,
-  notesHref,
+  quickLinks,
   monthlySupervisionsPending,
   clinicalMonthliesPending,
+  showMonthlySupervisions,
+  showClinicalMonthlies,
   isLoading,
   onOpenDetail,
 }: ActionCenterProps) {
@@ -91,22 +123,7 @@ export function ActionCenter({
       if (hasExpiringSection) return byKind.get(kind)?.count ?? 0
       return undefined
     }
-    const badgeOf = (kind: ExpiringKind, count?: number) =>
-      count ? BADGE_BY_SEVERITY[byKind.get(kind)?.worst ?? "warning"] : "bg-slate-100 text-slate-500"
     const can = (kind: ExpiringKind) => allowedKinds.includes(kind)
-
-    const list: Row[] = [
-      {
-        key: "notes",
-        label: "Notes pending signature",
-        icon: NotebookPen,
-        iconClass: "bg-violet-50 text-violet-600",
-        count: notesPendingSignature,
-        badgeClass: notesPendingSignature ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-500",
-        href: notesHref,
-      },
-    ]
-
     const expiringRow = (kind: ExpiringKind, label: string, icon: LucideIcon, iconClass: string): Row => {
       const count = countOf(kind)
       return {
@@ -115,10 +132,12 @@ export function ActionCenter({
         icon,
         iconClass,
         count,
-        badgeClass: badgeOf(kind, count),
+        badgeClass: count ? BADGE_BY_SEVERITY[byKind.get(kind)?.worst ?? "warning"] : MUTED_BADGE,
         filter: { type: "kind", kind },
       }
     }
+
+    const list: Row[] = quickLinks.filter((link) => link.position === "top").map(quickLinkRow)
 
     if (can("PRIOR_AUTHORIZATION")) {
       list.push(expiringRow("PRIOR_AUTHORIZATION", "Authorizations expiring", ShieldAlert, "bg-orange-50 text-orange-500"))
@@ -127,57 +146,62 @@ export function ActionCenter({
       list.push(expiringRow("CREDENTIAL", "Credentials expiring", IdCard, "bg-sky-50 text-sky-600"))
     }
     if (can("CLIENT_DOCUMENT")) {
-      const pending = summary?.clientDocumentsPending
-      list.push({
-        key: "client-documents-pending",
-        label: "Client documents pending",
-        icon: FileText,
-        iconClass: "bg-emerald-50 text-emerald-600",
-        count: pending,
-        badgeClass: pending ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-500",
-      })
+      list.push(
+        pendingRow("client-documents", "Client documents pending", FileText, "bg-emerald-50 text-emerald-600", summary?.clientDocumentsPending, {
+          type: "section",
+          section: "client-documents",
+        }),
+      )
       // Los que están por vencer siguen siendo un pendiente: sólo aparecen si hay
-      const expiringDocs = countOf("CLIENT_DOCUMENT")
-      if (expiringDocs) {
+      if (countOf("CLIENT_DOCUMENT")) {
         list.push(expiringRow("CLIENT_DOCUMENT", "Client documents expiring", FileClock, "bg-teal-50 text-teal-600"))
       }
     }
-    if (can("HR_DOCUMENT") && countOf("HR_DOCUMENT")) {
-      list.push(expiringRow("HR_DOCUMENT", "HR documents expiring", UserRoundCheck, "bg-indigo-50 text-indigo-600"))
+    // Debajo de los documentos de cliente, como pide SCRUM-311 punto 7
+    if (can("HR_DOCUMENT")) {
+      list.push(
+        pendingRow("hr-documents", "HR documents pending", FolderOpen, "bg-indigo-50 text-indigo-600", summary?.hrDocumentsPending, {
+          type: "section",
+          section: "hr-documents",
+        }),
+      )
+      if (countOf("HR_DOCUMENT")) {
+        list.push(expiringRow("HR_DOCUMENT", "HR documents expiring", UserRoundCheck, "bg-indigo-50 text-indigo-600"))
+      }
     }
-    if (monthlySupervisionsPending) {
-      list.push({
-        key: "monthly-supervisions",
-        label: "Monthly supervisions pending signature",
-        icon: ClipboardSignature,
-        iconClass: "bg-fuchsia-50 text-fuchsia-600",
-        count: monthlySupervisionsPending,
-        badgeClass: "bg-amber-50 text-amber-700",
-        filter: ALL_FILTER,
-      })
+    if (showClinicalMonthlies || clinicalMonthliesPending) {
+      list.push(
+        pendingRow("clinical-monthlies", "Clinical monthlies pending signature", ListChecks, "bg-cyan-50 text-cyan-600", clinicalMonthliesPending, {
+          type: "section",
+          section: "clinical-monthlies",
+        }),
+      )
     }
-    if (clinicalMonthliesPending) {
-      list.push({
-        key: "clinical-monthlies",
-        label: "Clinical monthlies pending signature",
-        icon: ListChecks,
-        iconClass: "bg-cyan-50 text-cyan-600",
-        count: clinicalMonthliesPending,
-        badgeClass: "bg-amber-50 text-amber-700",
-        filter: ALL_FILTER,
-      })
+    if (showMonthlySupervisions || monthlySupervisionsPending) {
+      list.push(
+        pendingRow(
+          "monthly-supervisions",
+          "Monthly supervisions pending signature",
+          ClipboardSignature,
+          "bg-fuchsia-50 text-fuchsia-600",
+          monthlySupervisionsPending,
+          { type: "section", section: "monthly-supervisions" },
+        ),
+      )
     }
 
+    list.push(...quickLinks.filter((link) => link.position === "bottom").map(quickLinkRow))
     return list
   }, [
     items,
     summary,
     hasExpiringSection,
     allowedKinds,
-    notesPendingSignature,
-    notesHref,
+    quickLinks,
     monthlySupervisionsPending,
     clinicalMonthliesPending,
+    showMonthlySupervisions,
+    showClinicalMonthlies,
   ])
 
   const total = rows.reduce((sum, row) => sum + (row.count ?? 0), 0)
@@ -187,6 +211,7 @@ export function ActionCenter({
       icon={<ListChecks className="h-4 w-4" />}
       title="Action Center"
       action={
+        // El panel lista todo lo que se cuenta acá, notas incluidas (SCRUM-311 punto 5)
         <button
           type="button"
           onClick={() => onOpenDetail(ALL_FILTER)}
@@ -215,7 +240,8 @@ export function ActionCenter({
 
 function ActionRow({ row, onOpenDetail }: { row: Row; onOpenDetail: (filter: AttentionFilter) => void }) {
   const Icon = row.icon
-  const interactive = row.count !== undefined && (row.href || row.filter)
+  // Un enlace a otra pantalla siempre sirve; el panel solo si hay algo que mostrar
+  const interactive = row.count !== undefined && (!!row.href || (!!row.filter && row.count > 0))
 
   const content = (
     <>

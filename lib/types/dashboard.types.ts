@@ -36,6 +36,24 @@ export interface ExpiringItem {
   severity: Severity
   /** A dónde ir para resolverlo */
   href?: string
+  /** Dueño del vencimiento cuando es de staff (credencial, RRHH): arma el enlace si falta `href` */
+  userId?: string
+  /** Dueño del vencimiento cuando es de un cliente: arma el enlace si falta `href` */
+  clientId?: string
+}
+
+/**
+ * Documentos requeridos que todavía no se entregaron, agrupados por dueño (un
+ * cliente o un miembro del staff). SCRUM-311 puntos 6 y 7.
+ */
+export interface PendingDocumentsGroup {
+  /** UUID del cliente o del usuario dueño de los documentos */
+  ownerId: string
+  ownerName: string
+  pendingCount: number
+  /** Nombres de los documentos que faltan, para el detalle */
+  documentNames?: string[]
+  href?: string
 }
 
 export interface AuthorizationUtilizationItem {
@@ -94,6 +112,12 @@ export interface ActionCenterSummary {
    * Pendiente de backend: ver `docs/dashboard-rediseno-backend.md` §3.
    */
   clientDocumentsPending?: number
+  /** Documentos de RRHH requeridos que todavía no se entregaron (SCRUM-311 punto 7) */
+  hrDocumentsPending?: number
+  /** Batch claims denegados. Solo en alcance Company y con permiso de Billing (punto 12) */
+  deniedBatchClaims?: number
+  /** Solicitudes de empleo sin leer. Solo en alcance Company y con permiso de Applicants (punto 12) */
+  newApplicants?: number
 }
 
 export interface DashboardKpis {
@@ -119,7 +143,19 @@ export interface DashboardKpis {
   clinicalMonthlyThisMonth?: KpiValue
 }
 
-export interface MonthlySupervisionPendingSignature {
+/**
+ * Quién falta por firmar un documento de dos partes (SCRUM-311 puntos 7 y 11).
+ * El documento le aparece a las dos partes: a quien debe firmar y a quien lo creó
+ * y lo mandó a firmar, que necesita saber que sigue pendiente.
+ */
+export interface PendingSignatureParties {
+  /** Nombres de quienes todavía no firmaron */
+  pendingSigners?: string[]
+  /** `true` si falta la firma del usuario logueado; `false` si espera la de otro */
+  awaitingMySignature?: boolean
+}
+
+export interface MonthlySupervisionPendingSignature extends PendingSignatureParties {
   id: string
   clientId?: string
   clientName: string
@@ -127,7 +163,7 @@ export interface MonthlySupervisionPendingSignature {
   createAt?: string
 }
 
-export interface ClinicalMonthlyPendingSignature {
+export interface ClinicalMonthlyPendingSignature extends PendingSignatureParties {
   id: string
   clientId?: string
   clientName: string
@@ -156,6 +192,10 @@ export interface DashboardSummary {
   documentCompliance?: DocumentComplianceBreakdown
   monthlySupervisionsPendingSignature?: MonthlySupervisionPendingSignature[]
   clinicalMonthliesPendingSignature?: ClinicalMonthlyPendingSignature[]
+  /** Detalle de `actionCenter.clientDocumentsPending`, por cliente */
+  clientDocumentsPendingItems?: PendingDocumentsGroup[]
+  /** Detalle de `actionCenter.hrDocumentsPending`, por miembro del staff */
+  hrDocumentsPendingItems?: PendingDocumentsGroup[]
 }
 
 /** Alcance del resumen: lo del usuario o lo de toda la compañía */

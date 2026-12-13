@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useMemo, useState } from "react"
-import { useRouter } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { format } from "date-fns"
 import { Edit2, FileDown, Calendar, Clock } from "lucide-react"
 import type { CustomTableColumn } from "@/components/custom/CustomTable"
@@ -27,8 +27,18 @@ function formatTime(time?: string): string {
   return `${hour12}:${String(m).padStart(2, "0")} ${suffix}`
 }
 
+/** Opciones del filtro de firma; `pending` llega desde el dashboard con `?signature=pending` */
+export type SignatureFilter = "all" | "pending"
+
+export const SIGNATURE_FILTER_OPTIONS: { value: SignatureFilter; label: string }[] = [
+  { value: "all", label: "All notes" },
+  { value: "pending", label: "Pending signature" },
+]
+
 export function useSessionNotesTable() {
   const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
   const { canEdit } = useModulePermissions(PermissionModule.SESSION_NOTE)
   const auditModal = useAuditModalState<AppointmentNoteSummary>()
   const openAuditModal = auditModal.openFor
@@ -42,6 +52,13 @@ export function useSessionNotesTable() {
   const [filterProvider, setFilterProvider] = useState("all")
   const [billingCodeInput, setBillingCodeInput] = useState("")
   const [filterBillingCode, setFilterBillingCode] = useDebouncedState("", 500)
+  // SCRUM-311 punto 2: la tarjeta "Notes Pending Signature" abre la lista ya filtrada
+  const [filterSignature, setFilterSignature] = useState<SignatureFilter>(() =>
+    searchParams.get("signature") === "pending" ? "pending" : "all",
+  )
+  // Alcance con el que se abrió desde el dashboard: el total coincide con su KPI
+  const scopeParam = searchParams.get("scope")
+  const signatureScope = scopeParam === "me" || scopeParam === "company" ? scopeParam : undefined
 
   // Options for selects
   const { clients } = useClientsByLoggedUser({ page: 0, pageSize: 200 })
@@ -122,9 +139,34 @@ export function useSessionNotesTable() {
     filters,
     page: page - 1,
     pageSize,
+    pendingSignature: filterSignature === "pending",
+    scope: signatureScope,
   })
 
-  const hasActiveFilters = !!(filterDateFrom || filterDateTo || filterClient !== "all" || filterProvider !== "all" || billingCodeInput.trim())
+  const hasActiveFilters = !!(
+    filterDateFrom ||
+    filterDateTo ||
+    filterClient !== "all" ||
+    filterProvider !== "all" ||
+    billingCodeInput.trim() ||
+    filterSignature !== "all"
+  )
+
+  /** La URL refleja el filtro de firma: recargar o compartir el enlace muestra lo mismo */
+  const syncSignatureParam = useCallback(
+    (value: SignatureFilter) => {
+      const params = new URLSearchParams(searchParams.toString())
+      if (value === "pending") params.set("signature", "pending")
+      else {
+        params.delete("signature")
+        // El alcance solo aplica al listado pendiente
+        params.delete("scope")
+      }
+      const query = params.toString()
+      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+    },
+    [pathname, router, searchParams],
+  )
 
   const handleDateChange = (from: string, to: string) => {
     setFilterDateFrom(from)
@@ -133,6 +175,12 @@ export function useSessionNotesTable() {
   }
   const handleClientChange = (v: string) => { setFilterClient(v); setPage(1) }
   const handleProviderChange = (v: string) => { setFilterProvider(v); setPage(1) }
+  const handleSignatureChange = (v: string) => {
+    const value: SignatureFilter = v === "pending" ? "pending" : "all"
+    setFilterSignature(value)
+    syncSignatureParam(value)
+    setPage(1)
+  }
   const handleBillingCodeChange = (v: string) => {
     setBillingCodeInput(v)
     setFilterBillingCode(v)
@@ -152,8 +200,10 @@ export function useSessionNotesTable() {
     setFilterProvider("all")
     setBillingCodeInput("")
     setFilterBillingCode("")
+    setFilterSignature("all")
+    syncSignatureParam("all")
     setPage(1)
-  }, [])
+  }, [setFilterBillingCode, syncSignatureParam])
 
   const handleOpenNote = useCallback((appointmentId: string, billingCode: string) => {
     router.push(`/session-note?appointmentId=${appointmentId}&billingCode=${encodeURIComponent(billingCode)}`)
@@ -227,9 +277,16 @@ export function useSessionNotesTable() {
         }
         const s = config[note.noteStatus ?? "read"] ?? config.read
         return (
-          <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${s.className}`}>
-            {s.label}
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${s.className}`}>
+              {s.label}
+            </span>
+            {note.pendingSignature && (
+              <span className="inline-flex items-center whitespace-nowrap rounded-full border border-rose-100 bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-700">
+                Pending signature
+              </span>
+            )}
+          </div>
         )
       },
     },
@@ -302,6 +359,8 @@ export function useSessionNotesTable() {
       filterClient,
       filterProvider,
       filterBillingCode: billingCodeInput,
+      filterSignature,
+      onSignatureChange: handleSignatureChange,
       onDateChange: handleDateChange,
       onClientChange: handleClientChange,
       onProviderChange: handleProviderChange,

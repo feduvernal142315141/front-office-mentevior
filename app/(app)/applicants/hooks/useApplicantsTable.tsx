@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import type { CustomTableColumn } from "@/components/custom/CustomTable"
 import type { Applicant } from "@/lib/types/applicant.types"
 import { useApplicants } from "@/lib/modules/applicants/hooks/use-applicants"
@@ -14,10 +14,15 @@ import { cn } from "@/lib/utils"
 
 export function useApplicantsTable() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   
   const [searchQuery, setSearchQuery] = useDebouncedState("", 500)
   const [inputValue, setInputValue] = useState("")
-  const [statusFilter, setStatusFilter] = useState<"all" | "read" | "unread">("all")
+  // El dashboard abre "New applicants" con `?status=unread` (SCRUM-311 punto 12)
+  const [statusFilter, setStatusFilter] = useState<"all" | "read" | "unread">(() => {
+    const status = searchParams.get("status")
+    return status === "unread" || status === "read" ? status : "all"
+  })
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(10)
 
