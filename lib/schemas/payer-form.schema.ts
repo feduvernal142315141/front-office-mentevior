@@ -8,14 +8,13 @@ export const payerBaseFormSchema = z.object({
   logo: z.string().min(1, "Logo is required"),
 
   phone: z.string()
-    .min(1, "Phone is required")
     .refine(
       (val) => {
         const digits = val.replace(/\D/g, "")
-        return digits.length >= 10 && digits.length <= 11
+        return val.trim() === "" || (digits.length >= 10 && digits.length <= 11)
       },
       { message: "Phone must have 10 or 11 digits (including country code if applicable)" }
-    ),
+    ).default(""),
 
   email: z.string()
     .min(1, "Email is required")
@@ -26,19 +25,18 @@ export const payerBaseFormSchema = z.object({
 
   groupNumber: z.string().min(1, "Group number is required").max(100, "Group number must be less than 100 characters"),
 
-  addressLine1: z.string().min(1, "Address line 1 is required").max(200, "Address line 1 must be less than 200 characters"),
+  addressLine1: z.string().max(200, "Address line 1 must be less than 200 characters").default(""),
 
   addressLine2: z.string().max(200).optional().or(z.literal("")),
 
-  city: z.string().min(1, "City is required").max(100, "City must be less than 100 characters"),
+  city: z.string().max(100, "City must be less than 100 characters").default(""),
 
-  countryId: z.string().min(1, "Country is required"),
+  countryId: z.string().default(""),
 
-  stateId: z.string().min(1, "State is required"),
+  stateId: z.string().default(""),
 
   zipCode: z.string()
-    .min(1, "ZIP Code is required")
-    .refine((val) => /^\d{5}$/.test(val), { message: "ZIP Code must be exactly 5 digits" }),
+    .refine((val) => val.trim() === "" || /^\d{5}$/.test(val), { message: "ZIP Code must be exactly 5 digits" }).default(""),
 
   description: z.string().max(2000).optional().or(z.literal("")),
 })

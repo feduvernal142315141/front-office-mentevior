@@ -121,7 +121,6 @@ export function PayerBaseForm({
               hasError={!!fieldState.error}
               errorMessage={fieldState.error?.message}
               disabled={readOnly}
-              required
             />
           )}
         />
@@ -191,7 +190,6 @@ export function PayerBaseForm({
                 onBlur={field.onBlur}
                 placeholder="Street and number"
                 hasError={!!fieldState.error}
-                required
                 disabled={readOnly}
               />
               {!readOnly && fieldState.error && (
@@ -242,7 +240,6 @@ export function PayerBaseForm({
                 hasError={!!fieldState.error}
                 disabled={readOnly || isLoadingCountries || isCountryDisabled}
                 searchable={!readOnly && !isCountryDisabled}
-                required
               />
               {!readOnly && fieldState.error && (
                 <p className="text-sm text-red-600 mt-2">{fieldState.error.message}</p>
@@ -268,7 +265,6 @@ export function PayerBaseForm({
                 hasError={!!fieldState.error}
                 disabled={isStateDisabled}
                 searchable={!readOnly}
-                required
               />
               {!readOnly && fieldState.error && (
                 <p className="text-sm text-red-600 mt-2">{fieldState.error.message}</p>
@@ -294,7 +290,6 @@ export function PayerBaseForm({
                 onChange={field.onChange}
                 onBlur={field.onBlur}
                 hasError={!!fieldState.error}
-                required
                 disabled={readOnly}
               />
               {!readOnly && fieldState.error && (
@@ -320,7 +315,6 @@ export function PayerBaseForm({
                 inputMode="numeric"
                 maxLength={5}
                 hasError={!!fieldState.error}
-                required
                 disabled={readOnly}
               />
               {!readOnly && fieldState.error && (
