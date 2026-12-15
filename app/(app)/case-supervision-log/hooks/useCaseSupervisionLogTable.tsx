@@ -18,7 +18,7 @@ import {
   providerFilter,
 } from "@/lib/modules/case-supervision-log/utils/filters"
 import { useClientsByLoggedUser } from "@/lib/modules/clients/hooks/use-clients-by-logged-user"
-import { useUsers } from "@/lib/modules/users/hooks/use-users"
+import { useSupervisorOptions } from "@/lib/modules/case-supervision-log/hooks/use-supervisor-options"
 import { buildFilters, type FilterRule } from "@/lib/utils/query-filters"
 import { formatReportMonthLong } from "@/lib/utils/report-month"
 import { cn } from "@/lib/utils"
@@ -44,19 +44,17 @@ export function useCaseSupervisionLogTable() {
   const [isDeleting, setIsDeleting] = useState(false)
 
   const { clients } = useClientsByLoggedUser({ page: 0, pageSize: 200 })
-  const { users: allUsers } = useUsers({ pageSize: 100 })
+  const { options: supervisors, isLoading: supervisorsLoading, error: supervisorsError } = useSupervisorOptions(filterClient)
 
   const clientOptions = useMemo(() => {
     const options = clients.filter((c) => c.fullName).map((c) => ({ value: c.id, label: c.fullName }))
     return [{ value: "all", label: "All Clients" }, ...options]
   }, [clients])
 
-  const providerOptions = useMemo(() => {
-    const options = allUsers
-      .filter((u) => u.active && !u.terminated)
-      .map((u) => ({ value: u.id, label: u.fullName }))
-    return [{ value: "all", label: "All Supervisors" }, ...options]
-  }, [allUsers])
+  const providerOptions = useMemo(
+    () => [{ value: "all", label: "All Supervisors" }, ...supervisors],
+    [supervisors],
+  )
 
   const filters = useMemo(() => {
     const rules: FilterRule[] = []
@@ -220,11 +218,13 @@ export function useCaseSupervisionLogTable() {
         setFilterMonthTo(to)
         setPage(1)
       },
-      onClientChange: (value: string) => { setFilterClient(value); setPage(1) },
+      onClientChange: (value: string) => { setFilterClient(value); setFilterProvider("all"); setPage(1) },
       onProviderChange: (value: string) => { setFilterProvider(value); setPage(1) },
     },
     clientOptions,
     providerOptions,
+    supervisorsLoading,
+    supervisorsError,
     hasActiveFilters,
     clearFilters,
     pagination: {

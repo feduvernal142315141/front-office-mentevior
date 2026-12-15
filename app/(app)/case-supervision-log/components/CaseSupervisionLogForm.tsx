@@ -11,7 +11,8 @@ import { SectionCard } from "@/components/custom/SectionCard"
 import { useAlert } from "@/lib/contexts/alert-context"
 import { useUnsavedChangesRegistration } from "@/lib/contexts/unsaved-changes-context"
 import { useClientsByLoggedUser } from "@/lib/modules/clients/hooks/use-clients-by-logged-user"
-import { useUsers } from "@/lib/modules/users/hooks/use-users"
+import { useSupervisorOptions } from "@/lib/modules/case-supervision-log/hooks/use-supervisor-options"
+import { getSupervisorOptions } from "@/lib/modules/case-supervision-log/services/supervisor-options"
 import { useCaseSupervisionAppointments } from "@/lib/modules/case-supervision-log/hooks/use-case-supervision-appointments"
 import { useCreateCaseSupervisionLog } from "@/lib/modules/case-supervision-log/hooks/use-create-case-supervision-log"
 import {
@@ -47,24 +48,18 @@ export function CaseSupervisionLogForm() {
   const [hasUserChanges, setHasUserChanges] = useState(false)
 
   const { clients, isLoading: clientsLoading } = useClientsByLoggedUser({ page: 0, pageSize: 200 })
-  const { users: allUsers } = useUsers({ pageSize: 100 })
+  const { options: providerOptions, isLoading: providersLoading, error: providersError } = useSupervisorOptions(clientId)
+  const [isValidatingSupervisor, setIsValidatingSupervisor] = useState(false)
+  const isProviderEligible = providerOptions.some((option) => option.value === providerId)
 
   const { preparation, isLoading: isLoadingPreparation, error: preparationError } =
-    useCaseSupervisionAppointments({ clientId, providerId, reportMonth })
+    useCaseSupervisionAppointments({ clientId, providerId: isProviderEligible ? providerId : "", reportMonth })
 
   const { create, isCreating } = useCreateCaseSupervisionLog()
 
   const clientOptions = useMemo(
     () => clients.filter((c) => c.fullName).map((c) => ({ value: c.id, label: c.fullName })),
     [clients],
-  )
-
-  const providerOptions = useMemo(
-    () =>
-      allUsers
-        .filter((u) => u.active && !u.terminated)
-        .map((u) => ({ value: u.id, label: u.fullName })),
-    [allUsers],
   )
 
   // Con un solo cliente no tiene sentido hacer elegir
@@ -77,6 +72,7 @@ export function CaseSupervisionLogForm() {
   const handleClientChange = useCallback((nextClientId: string) => {
     setHasUserChanges(true)
     setClientId(nextClientId)
+    setProviderId("")
     setManualEntries((prev) => prev.map((entry) => ({ ...entry, clientAddressId: "" })))
   }, [])
 
@@ -91,8 +87,8 @@ export function CaseSupervisionLogForm() {
     ),
     [filledManualEntries],
   )
-  const isTrioComplete = !!clientId && !!providerId && isReportMonth(reportMonth)
-  const isBusy = isLoadingPreparation || isCreating
+  const isTrioComplete = !!clientId && isProviderEligible && isReportMonth(reportMonth)
+  const isBusy = isLoadingPreparation || isCreating || isValidatingSupervisor
   const canSubmit = isTrioComplete && !!preparation && !isBusy
   const hasUnsavedChanges = hasUserChanges && !isCreating
 
@@ -100,7 +96,13 @@ export function CaseSupervisionLogForm() {
   const providerName = providerOptions.find((o) => o.value === providerId)?.label ?? ""
 
   const persist = useCallback(async () => {
+    setIsValidatingSupervisor(true)
     try {
+      const supervisors = await getSupervisorOptions(clientId)
+      if (!supervisors.some((option) => option.value === providerId)) {
+        setProviderId("")
+        throw new Error("Select an active BCBA or BCaBA provider assigned to this client.")
+      }
       const id = await create({
         clientId,
         providerId,
@@ -118,6 +120,8 @@ export function CaseSupervisionLogForm() {
       setTimeout(() => {
         toast.error("Couldn't create the report", { description: message })
       }, 0)
+    } finally {
+      setIsValidatingSupervisor(false)
     }
   }, [create, clientId, providerId, reportMonth, filledManualEntries, router])
 
@@ -184,7 +188,7 @@ export function CaseSupervisionLogForm() {
             value={clientId}
             onChange={handleClientChange}
             options={clientOptions}
-            disabled={clientsLoading || isCreating}
+            disabled={clientsLoading || isCreating || isValidatingSupervisor}
             searchable
             required
           />
@@ -196,7 +200,7 @@ export function CaseSupervisionLogForm() {
               setProviderId(value)
             }}
             options={providerOptions}
-            disabled={isCreating}
+            disabled={!clientId || providersLoading || isCreating || isValidatingSupervisor}
             searchable
             required
           />
@@ -207,9 +211,13 @@ export function CaseSupervisionLogForm() {
               setHasUserChanges(true)
               setReportMonth(value)
             }}
-            disabled={isCreating}
+            disabled={isCreating || isValidatingSupervisor}
           />
         </div>
+
+        {providersError && (
+          <p role="alert" className="mt-3 text-sm text-red-600">Couldn&apos;t load supervisors. Reload the page to retry.</p>
+        )}
 
         <p className="mt-3 flex items-start gap-1.5 text-xs text-slate-400">
           <Info className="mt-px h-3.5 w-3.5 shrink-0" />
@@ -282,7 +290,7 @@ export function CaseSupervisionLogForm() {
             setHasUserChanges(true)
             setManualEntries((prev) => prev.filter((e) => e.key !== key))
           }}
-          disabled={isCreating}
+          disabled={isCreating || isValidatingSupervisor}
         />
       )}
 
@@ -299,7 +307,7 @@ export function CaseSupervisionLogForm() {
       )}
 
       <FormBottomBar
-        isSubmitting={isCreating}
+        isSubmitting={isCreating || isValidatingSupervisor}
         onCancel={() => guard(() => router.push("/case-supervision-log"))}
         submitText="Create Case Supervision Log"
         disabled={!canSubmit}
