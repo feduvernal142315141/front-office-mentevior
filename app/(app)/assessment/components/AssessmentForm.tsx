@@ -181,6 +181,7 @@ export function AssessmentForm({
     addProviderFile,
     removeProviderFile,
     updateProviderFile,
+    updateAdditionalFields,
     updatePdfText,
     updatePdfFlag,
     addPreferenceAssessmentRow,
@@ -1046,6 +1047,8 @@ export function AssessmentForm({
 
       {/* ─── PDF: narrativas editables (cada una con su switch en el header) ─── */}
       <PdfNarrativesSections
+        additionalFields={formData.additionalFields}
+        onUpdateAdditionalFields={updateAdditionalFields}
         values={formData.pdfTexts}
         errors={errors}
         disabled={fieldsDisabled}

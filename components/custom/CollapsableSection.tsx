@@ -99,11 +99,13 @@ export function CollapsableSection({
 
       <div
         className={cn(
-          "transition-all duration-300 ease-in-out",
-          isOpen ? "max-h-[5000px] opacity-100 overflow-visible" : "max-h-0 opacity-0 overflow-hidden"
+          "grid transition-[grid-template-rows,opacity] duration-300 ease-in-out",
+          isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
         )}
       >
-        <div className="pt-6 pb-8">{children}</div>
+        <div className={cn("min-h-0", isOpen ? "overflow-visible" : "overflow-hidden")}>
+          <div className="pt-6 pb-8">{children}</div>
+        </div>
       </div>
     </div>
   )

@@ -93,6 +93,7 @@ export interface ClientCategoryItemSummary {
  * `categories[].items[]`.
  */
 export interface AssessmentDraft {
+  additionalFields?: AssessmentAdditionalFields
   clientId: string
   clientName: string
   assessmentType: AssessmentType | string
@@ -354,6 +355,7 @@ export interface AssessmentBackgroundFields {
  * completas: el update reemplaza las hijas.
  */
 export interface SaveAssessmentDto extends AssessmentBackgroundFields, AssessmentPdfTextsPayload, AssessmentPdfFlags {
+  additionalFields?: AssessmentAdditionalFields
   clientId: string
   assessmentType: AssessmentType
   providerSignatureImage: string | null
@@ -478,6 +480,7 @@ export interface AssessmentProposedScheduleEntry extends AssessmentProposedSched
 
 /** `GET /assessments/{id}`, normalizado en `normalizeAssessmentDetail` */
 export interface AssessmentDetail extends AssessmentBackgroundFields, AssessmentPdfTexts, AssessmentPdfFlags {
+  additionalFields?: AssessmentAdditionalFields
   id: string
   assessmentType: AssessmentType
   clientId: string
@@ -546,3 +549,16 @@ export interface AssessmentDetail extends AssessmentBackgroundFields, Assessment
   /** Legacy boolean; prefer `status` / `notCanEdit` for UI */
   active: boolean
 }
+
+
+export type AssessmentAdditionalSection = "preventiveAndAntecedentStrategies" | "consequenceBasedStrategies" | "coordinationOfCare" | "familyCaregiverTraining" | "generalizationTraining" | "serviceFadingTransitionPlan" | "crisisProcedures" | "dischargePlanCriteria"
+
+export interface AssessmentAdditionalField {
+  id: string | null
+  clientKey?: string
+  title: string
+  content: string
+  sortOrder: number
+}
+
+export type AssessmentAdditionalFields = Record<AssessmentAdditionalSection, AssessmentAdditionalField[]>
