@@ -160,11 +160,15 @@ las diferencias entre tipos viven en `metric.ts`.
   Regla de negocio (Rose, 2026-12-01): no se colecta data antes de esa fecha.
 - Dos series **por origen del registro**, igual que los PDF de Assessment, Reassessment y Clinical Monthly
   (reporte 2026-12-02): **baseline** (rojo) = solo los baselines configurados (`show !== false`), **siempre
-  visibles con cualquier filtro**; **data collection** (azul) = cada collection en su fecha, aunque sea anterior
-  al STO1, caiga en un día de baseline o el item no tenga STO. Un día con baseline y collection muestra los dos
-  puntos. Los filtros solo mueven el rango de las collections.
+  visibles con cualquier filtro**; **data collection** (azul) = cada collection en su fecha, también en un día de
+  baseline, **solo desde el Start date del STO1** (SCRUM-312, Rose 2026-12-15: «muestren solo los datos que están
+  adentro del STO1»). Un día con baseline y collection muestra los dos puntos. Los filtros solo mueven el rango de
+  las collections. Sin STO con Start date no hay corte.
 - La línea Treatment marca el Start date del STO1 y no se dibuja si ningún STO tiene Start date. Como la captura
-  está bloqueada antes del inicio, una collection previa solo puede ser data antigua: se muestra, no se oculta.
+  está bloqueada antes del inicio, una collection previa es data que no debería existir: **no se grafica** (si se
+  graficaba, la línea Treatment se corría al abrir el rango a 3M/6M). La grilla del datasheet sí muestra esos días
+  (no los esconde como hueco y deja navegar hasta el más antiguo, aunque sea anterior al primer baseline), en
+  solo lectura y con aviso, para revisarlos y borrarlos con "Clear day". `usePreTreatmentData` los pide aparte.
 - Captura: datasheets y session note bloquean valor y environmental change antes del inicio, con el mensaje
   *"Start treatment to collect data and update the appointment date if necessary."* Las citas sí se pueden crear.
 - Un **0 guardado es un dato** y se grafica. En Frequency, Rate y Percentage una celda en 0 sin registro cuenta como vacía.

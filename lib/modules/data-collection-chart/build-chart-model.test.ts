@@ -122,9 +122,33 @@ describe("the range only filters the treatment", () => {
     }
   })
 
-  it("a value saved before the treatment start is still drawn", () => {
-    const model = buildChartModel({ ...input(ChartInterval.DAILY, "2026-07-19", "2026-07-27"), records: [{ date: "2026-07-20", value: 7 }] })
-    expect(model.columns.find((c) => c.span.from === "2026-07-20")?.value).toBe(7)
-    expect(dates(model)).not.toContain("2026-07-21")
+  // SCRUM-312: data saved before the treatment start shouldn't exist; drawn, it sat before the
+  // Treatment line and moved it whenever a wider range (3M, 6M) reached it
+  it("a value saved before the treatment start is not drawn, so Treatment stays after the baselines", () => {
+    const records = [
+      { date: "2026-07-10", value: 3 }, // before the baselines
+      { date: "2026-07-16", value: 4 }, // on a baseline day
+      { date: "2026-07-20", value: 7 }, // between the baselines and STO#1
+      { date: "2026-07-28", value: 9 },
+    ]
+    for (const [from, to] of [["2026-07-19", "2026-08-01"], ["2026-05-01", "2026-08-01"]]) {
+      const model = buildChartModel({ ...input(ChartInterval.DAILY, from, to), records })
+      expect(dates(model)).not.toContain("2026-07-10")
+      expect(dates(model)).not.toContain("2026-07-20")
+      expect(model.columns.find((c) => c.span.from === "2026-07-16")).toMatchObject({ value: null, baselineValue: 10 })
+      expect(model.columns.filter((c) => c.value != null).map((c) => c.span.from)).toEqual(["2026-07-28"])
+      // Right after the last baseline, whatever the range
+      expect(model.treatmentLineX).toBeGreaterThan(2)
+      expect(model.treatmentLineX).toBeLessThanOrEqual(3)
+      expect(model.summary.sessions).toBe(1)
+    }
+  })
+
+  it("weekly and monthly don't combine data saved before the treatment start either", () => {
+    const records = [{ date: "2026-07-20", value: 7 }, { date: "2026-07-28", value: 9 }]
+    for (const interval of [ChartInterval.WEEKLY, ChartInterval.MONTHLY]) {
+      const model = buildChartModel({ ...input(interval, "2026-06-01", "2026-08-08"), records })
+      expect(model.columns.filter((c) => c.value != null).map((c) => c.value)).toEqual([9])
+    }
   })
 })
