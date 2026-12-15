@@ -47,9 +47,11 @@ interface DayPoint {
  * - baseline: only the configured baselines (hidden ones excluded). They are always drawn,
  *   whatever the selected range: the range only moves the treatment.
  * - data collection: collected values — saved records, overlaid with what is typed on screen —
- *   on their own date, even before the first STO's Start date or on a baseline day. Capture is
- *   blocked before treatment starts, so earlier values can only be older data, and hiding them
- *   would hide real records. A saved zero is data and is plotted.
+ *   on their own date, also on a baseline day, but only from the first STO's Start date on
+ *   (SCRUM-312, QA 2026-12-15). Capture is blocked before treatment starts, so an earlier value
+ *   is old data that shouldn't exist: it isn't plotted, otherwise it would sit before the
+ *   Treatment line and move it whenever the range reaches it. The datasheet grid still shows
+ *   those days so they can be reviewed or cleared. A saved zero is data and is plotted.
  * The Treatment line marks the first STO's Start date; it isn't drawn while no STO has one.
  */
 export function buildChartModel(input: ChartSeriesInput): ChartModel {
@@ -171,7 +173,6 @@ export function buildChartModel(input: ChartSeriesInput): ChartModel {
   }
 }
 
-/** One entry per day that may appear: the selected range plus every configured baseline */
 /**
  * The range filters the treatment only: its days before the first STO's Start date can't hold
  * data (capture is blocked) and would leave an empty gap between the baselines and Treatment
@@ -182,8 +183,7 @@ function treatmentRangeKeys(input: ChartSeriesInput): Set<string> {
 }
 
 function buildDayPoints(input: ChartSeriesInput): DayPoint[] {
-  const { metric, rangeDays, baselines, records, live, baselineEdits } = input
-  const rangeKeys = new Set(rangeDays.map(getDateKey))
+  const { metric, baselines, records, live, baselineEdits } = input
 
   const baselineByKey = new Map<string, { value: number; note: string }>()
   for (const baseline of baselines ?? []) {
@@ -196,16 +196,19 @@ function buildDayPoints(input: ChartSeriesInput): DayPoint[] {
 
   const recordByKey = new Map<string, ChartRecord>(records.map((r) => [r.date.slice(0, 10), r]))
 
-  // A value saved before the treatment start is still drawn on its day
-  const hasValue = (key: string) => recordByKey.get(key)?.value != null || live?.[key]?.value != null
-  const shownRange = treatmentRangeKeys(input)
-  const keys = new Set([...rangeKeys].filter((key) => shownRange.has(key) || hasValue(key)))
+  // One entry per day that may appear: the range from the treatment start, plus every
+  // configured baseline
+  const startKey = treatmentStartKey(input.objectives)
+  const keys = treatmentRangeKeys(input)
   for (const key of baselineByKey.keys()) keys.add(key)
 
   return [...keys].sort().map((dateKey) => {
     const baseline = baselineByKey.get(dateKey)
-    const record = recordByKey.get(dateKey)
-    const typed = live?.[dateKey]
+    // Collected data only counts from the treatment start: a baseline day before it only
+    // carries the baseline
+    const isTreatment = startKey === null || dateKey >= startKey
+    const record = isTreatment ? recordByKey.get(dateKey) : undefined
+    const typed = isTreatment ? live?.[dateKey] : undefined
     const raw = typed?.value ?? record?.value ?? null
     const plotted = raw == null ? null : metric.plotRecord(raw, dateKey, record?.appointmentId)
 

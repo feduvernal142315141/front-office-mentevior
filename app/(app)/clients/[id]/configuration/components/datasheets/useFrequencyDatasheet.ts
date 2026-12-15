@@ -24,6 +24,7 @@ import { dateKeyWithin, mergeSavedEntries, mergeSavedSnapshot } from "./merge-sa
 import type { ClientServicePlanItemBaseline } from "@/lib/types/client-service-plan.types"
 import { isTreatmentDay } from "@/lib/modules/data-collection-chart/treatment"
 import type { UpdateBaselineValueEntry } from "@/lib/modules/client-service-plan/services/client-data-collection.service"
+import { earliestDate } from "./datasheet-utils"
 
 // ─── Range mode types ────────────────────────────────────────────────────────
 
@@ -38,6 +39,8 @@ export function useFrequencyDatasheet(
   baselines?: ClientServicePlanItemBaseline[],
   /** First objective's Start date: footer stats only count treatment days */
   treatmentStart: string | null = null,
+  /** Oldest day with data saved before treatment: the grid must still reach it */
+  earliestDataDate?: Date,
 ) {
   const [rangeMode, setRangeMode] = useState<RangeMode>("week")
   const [anchor, setAnchor] = useState<Date>(() => new Date())
@@ -74,12 +77,11 @@ export function useFrequencyDatasheet(
 
   // ─── Earliest baseline date (min navigable date) ─────────────────────────
 
-  const minDate = useMemo(() => {
-    if (!baselines || baselines.length === 0) return undefined
-    const dates = baselines.filter((b) => b.date).map((b) => parseLocalDate(b.date))
-    if (dates.length === 0) return undefined
-    return new Date(Math.min(...dates.map((d) => d.getTime())))
-  }, [baselines])
+  // First navigable day: the earliest baseline, or older data saved before treatment (SCRUM-312)
+  const minDate = useMemo(
+    () => earliestDate(...(baselines ?? []).filter((b) => b.date).map((b) => parseLocalDate(b.date)), earliestDataDate),
+    [baselines, earliestDataDate],
+  )
 
   // ─── Computed range based on mode ────────────────────────────────────────
 
