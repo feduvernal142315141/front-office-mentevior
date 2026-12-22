@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import type { AppointmentNoteSummary } from "@/lib/types/appointment-note.types"
 import type { PaginatedResponse } from "@/lib/types/response.types"
 import { getAppointmentNotes } from "../services/appointment-note.service"
@@ -27,6 +27,7 @@ export function useAppointmentNotes(params?: UseAppointmentNotesParams): UseAppo
   const [pagination, setPagination] = useState({ page: 0, pageSize: 10, total: 0 })
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<Error | null>(null)
+  const requestVersion = useRef(0)
 
   const filtersKey = params?.filters?.join(",") ?? ""
   const ordersKey = params?.orders?.join(",") ?? ""
@@ -36,6 +37,7 @@ export function useAppointmentNotes(params?: UseAppointmentNotesParams): UseAppo
   const scope = params?.scope
 
   const fetchData = useCallback(async () => {
+    const version = ++requestVersion.current
     setIsLoading(true)
     setError(null)
     try {
@@ -47,19 +49,22 @@ export function useAppointmentNotes(params?: UseAppointmentNotesParams): UseAppo
         pendingSignature,
         scope,
       })
+      if (version !== requestVersion.current) return
       setNotes(result.entities)
       setPagination(result.pagination)
     } catch (err) {
+      if (version !== requestVersion.current) return
       const errorObj = err instanceof Error ? err : new Error("Failed to fetch appointment notes")
       setError(errorObj)
       setNotes([])
     } finally {
-      setIsLoading(false)
+      if (version === requestVersion.current) setIsLoading(false)
     }
   }, [filtersKey, ordersKey, page, pageSize, pendingSignature, scope])
 
   useEffect(() => {
     void fetchData()
+    return () => { requestVersion.current += 1 }
   }, [fetchData])
 
   return { notes, pagination, isLoading, error, refetch: fetchData }
