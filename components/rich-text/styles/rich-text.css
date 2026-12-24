@@ -373,3 +373,33 @@
   .rte-viewer { font-size: 11pt; }
   .rte-viewer .rte-table-scroll { overflow: visible; }
 }
+
+/* Guide shown while an image is dragged: a band where it will land across the column */
+.rte-drop-guide {
+  position: fixed;
+  z-index: 1000; /* above the full-screen editor and dialogs; it only exists while dragging */
+  pointer-events: none;
+}
+.rte-drop-guide-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 8px;
+  border-left: 1px dashed rgba(37, 99, 235, 0.55);
+  border-right: 1px dashed rgba(37, 99, 235, 0.55);
+  background: rgba(37, 99, 235, 0.06);
+}
+.rte-drop-guide-band[data-snapped] { border-style: solid; background: rgba(37, 99, 235, 0.1); }
+.rte-drop-guide-band > span {
+  border-radius: 9999px;
+  background: #2563eb;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
