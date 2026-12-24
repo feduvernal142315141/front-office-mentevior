@@ -6,7 +6,7 @@ import { Building2, CalendarRange, ClipboardList, FileDown, Loader2, MessageSqua
 import { toast } from "sonner"
 import { Button } from "@/components/custom/Button"
 import { FloatingSelect } from "@/components/custom/FloatingSelect"
-import { FloatingTextarea } from "@/components/custom/FloatingTextarea"
+import { FloatingRichText } from "@/components/custom/FloatingRichText"
 import { FormBottomBar } from "@/components/custom/FormBottomBar"
 import { DocumentViewer } from "@/components/custom/DocumentViewer"
 import { useClientsByLoggedUser } from "@/lib/modules/clients/hooks/use-clients-by-logged-user"
@@ -288,7 +288,7 @@ export function ClinicalMonthlyForm({ clinicalMonthlyId, readOnly = false }: Cli
         subtitle="Everything else is generated in the PDF from the client's service plan"
       >
         <div data-field="summary">
-          <FloatingTextarea
+          <FloatingRichText
             label="Summary"
             value={summary}
             onChange={setSummary}
@@ -297,6 +297,7 @@ export function ClinicalMonthlyForm({ clinicalMonthlyId, readOnly = false }: Cli
             rows={10}
             disabled={isBusy || !canPersist}
           />
+          {!readOnly && <p className="mt-1 text-xs text-slate-500">Upload images from your device to include them in the PDF.</p>}
         </div>
       </Section>
 
