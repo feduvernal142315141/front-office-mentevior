@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation"
 import { ArrowLeft, Check, Plus, ShieldCheck, X } from "lucide-react"
 import {
   Drawer,
-  DrawerClose,
   DrawerContent,
   DrawerTitle,
 } from "@/components/ui/drawer"
@@ -132,14 +131,14 @@ export function NewPayerModal({ open, onOpenChange, onSuccess }: NewPayerModalPr
               <h2 className="text-xl font-semibold text-gray-900">{getStepTitle()}</h2>
             </div>
 
-            <DrawerClose asChild>
-              <button
-                className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
-                aria-label="Close"
-              >
-                <X className="w-5 h-5 text-gray-600" />
-              </button>
-            </DrawerClose>
+            <button
+              type="button"
+              onClick={handleClose}
+              className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
+              aria-label="Close"
+            >
+              <X className="w-5 h-5 text-gray-600" />
+            </button>
           </div>
         </div>
 

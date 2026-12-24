@@ -8,6 +8,7 @@ import {
   saveErrorMessage,
   savedAppointmentsByDate,
 } from "./appointments-for-dates"
+import { computeGapDateKeys, earliestDate } from "./datasheet-utils"
 
 describe("saving days without a session", () => {
   it("only sends the days linked to an appointment and names the rest", () => {
@@ -163,5 +164,30 @@ describe("provider initials", () => {
     expect(map.get("2026-12-03")).toEqual({ initials: "ML", name: "Maria Lopez" })
     expect(map.get("2026-11-01")).toEqual({ initials: "RR", name: "Rose Reytor" })
     expect(map.get("2026-11-02")).toBeUndefined()
+  })
+})
+
+describe("days the grid hides before treatment (SCRUM-312)", () => {
+  const baselines = [{ date: "2026-08-24" }, { date: "2026-08-26" }]
+  const objectives = [{ startDate: "2026-09-01" }]
+
+  it("hides the days among the baselines and up to the first STO's Start date", () => {
+    const gaps = computeGapDateKeys(baselines, objectives)
+    expect([...gaps].sort()).toEqual([
+      "2026-08-25", "2026-08-27", "2026-08-28", "2026-08-29", "2026-08-30", "2026-08-31",
+    ])
+  })
+
+  it("keeps a day with data saved before treatment, so it can be reviewed or cleared", () => {
+    const gaps = computeGapDateKeys(baselines, objectives, new Set(["2026-08-28"]))
+    expect(gaps.has("2026-08-28")).toBe(false)
+    expect(gaps.has("2026-08-29")).toBe(true)
+  })
+
+  it("lets the grid reach data older than the first baseline", () => {
+    const first = earliestDate(new Date(2026, 7, 24), new Date(2026, 9, 14), undefined)
+    expect(first).toEqual(new Date(2026, 7, 24))
+    expect(earliestDate(new Date(2026, 10, 25), new Date(2026, 9, 14))).toEqual(new Date(2026, 9, 14))
+    expect(earliestDate()).toBeUndefined()
   })
 })

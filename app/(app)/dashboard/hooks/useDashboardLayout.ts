@@ -4,6 +4,8 @@ import { useMemo } from "react"
 import type { ExpiringKind } from "@/lib/types/dashboard.types"
 import { usePermission } from "@/lib/hooks/use-permission"
 import { PermissionModule } from "@/lib/utils/permissions-new"
+import type { DashboardScope } from "@/lib/types/dashboard.types"
+import { notesPendingSignatureHref } from "../components/quick-links"
 
 /**
  * A dónde manda cada KPI al hacer click. `undefined` = el tile no navega, sea
@@ -11,15 +13,22 @@ import { PermissionModule } from "@/lib/utils/permissions-new"
  * peor que no ofrecer el enlace— o porque el número no tiene un destino honesto.
  */
 export interface KpiHrefs {
-  sessionsThisWeek?: string
+  scheduledSessions?: string
+  completedSessions?: string
+  activeClients?: string
   notesPendingSignature?: string
-  clinicalMonthlyThisMonth?: string
 }
 
 export interface DashboardLayout {
   showAuthorizationUtilization: boolean
-  showDocumentCompliance: boolean
-  showTrend: boolean
+  /** El Schedule usa el listado del calendario: sin permiso, no se monta */
+  showSchedule: boolean
+  /** Filas de firmas pendientes del Action Center (SCRUM-311 punto 7) */
+  showClinicalMonthlies: boolean
+  showMonthlySupervisions: boolean
+  /** Filas de Company Configuration en la vista Company (SCRUM-311 punto 12) */
+  canSeeDeniedBatchClaims: boolean
+  canSeeApplicants: boolean
   /** Fila de KPIs reducida cuando el rol no tiene alcance sobre clientes */
   compactKpis: boolean
   /** Tipos de vencimiento que este rol puede ver */
@@ -42,12 +51,12 @@ export interface DashboardLayout {
  * ⚠️ Esto es UX, no seguridad: el scope real por rol lo tiene que aplicar el
  * backend en el propio endpoint.
  */
-export function useDashboardLayout(): DashboardLayout {
+export function useDashboardLayout(scope: DashboardScope | null): DashboardLayout {
   const permission = usePermission()
 
   return useMemo(() => {
     const canSeeClients = permission.view(PermissionModule.CLIENTS)
-    const canSeeStaff = permission.view(PermissionModule.USERS_PROVIDERS)
+    const canSeeSchedule = permission.view(PermissionModule.SCHEDULE)
 
     const allowedExpiringKinds: ExpiringKind[] = []
     if (canSeeClients) {
@@ -58,20 +67,22 @@ export function useDashboardLayout(): DashboardLayout {
 
     return {
       showAuthorizationUtilization: canSeeClients,
-      showDocumentCompliance: canSeeClients || canSeeStaff,
-      showTrend: true,
+      showSchedule: canSeeSchedule,
+      showClinicalMonthlies: permission.view(PermissionModule.CLINICAL_MONTHLY),
+      showMonthlySupervisions: permission.view(PermissionModule.MONTHLY_SUPERVISIONS),
+      canSeeDeniedBatchClaims: permission.view(PermissionModule.BILLED_CLAIMS),
+      canSeeApplicants: permission.view(PermissionModule.APPLICANTS),
       compactKpis: !canSeeClients,
       allowedExpiringKinds,
       kpiHrefs: {
-        sessionsThisWeek: permission.view(PermissionModule.SCHEDULE) ? "/schedules" : undefined,
-        notesPendingSignature: permission.view(PermissionModule.SESSION_NOTE) ? "/session-note" : undefined,
-        clinicalMonthlyThisMonth: permission.view(PermissionModule.CLINICAL_MONTHLY)
-          ? "/clinical-monthly"
+        scheduledSessions: canSeeSchedule ? "/schedules" : undefined,
+        completedSessions: canSeeSchedule ? "/schedules" : undefined,
+        activeClients: canSeeClients ? "/clients" : undefined,
+        // Abre Session Notes con solo las notas sin firma (SCRUM-311 punto 2)
+        notesPendingSignature: permission.view(PermissionModule.SESSION_NOTE)
+          ? notesPendingSignatureHref(scope)
           : undefined,
-        // `authorizationUsage` queda sin enlace a propósito: es un porcentaje
-        // global y no existe una pantalla de autorizaciones — viven dentro de
-        // cada cliente. El widget de abajo sí lleva a la autorización concreta.
       },
     }
-  }, [permission])
+  }, [permission, scope])
 }

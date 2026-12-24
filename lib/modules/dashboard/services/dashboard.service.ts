@@ -1,5 +1,5 @@
 import { serviceGetSilent } from "@/lib/services/baseService"
-import type { DashboardScope, DashboardSummary } from "@/lib/types/dashboard.types"
+import type { DashboardPeriod, DashboardScope, DashboardSummary } from "@/lib/types/dashboard.types"
 import { normalizeDashboardSummary } from "../utils/normalize-summary"
 import { DashboardError, dashboardErrorFromResponse } from "./dashboard-error"
 
@@ -18,8 +18,16 @@ import { DashboardError, dashboardErrorFromResponse } from "./dashboard-error"
  */
 export async function fetchDashboardSummaryReal(
   scope: DashboardScope = "company",
+  period?: DashboardPeriod,
 ): Promise<DashboardSummary> {
-  const response = await serviceGetSilent<DashboardSummary>(`/dashboard/summary?scope=${scope}`)
+  // `startDate`/`endDate` alimentan los KPIs del rango (Scheduled/Completed).
+  // Mientras el backend no los lea, los ignora y responde igual que antes.
+  const params = new URLSearchParams({ scope })
+  if (period) {
+    params.set("startDate", period.startDate)
+    params.set("endDate", period.endDate)
+  }
+  const response = await serviceGetSilent<DashboardSummary>(`/dashboard/summary?${params.toString()}`)
 
   // El interceptor devuelve `err.response`, que es `undefined` si el request ni
   // salió (servidor caído, DNS, offline).

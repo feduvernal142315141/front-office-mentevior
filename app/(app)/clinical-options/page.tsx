@@ -50,7 +50,7 @@ export default function ClinicalOptionsPage() {
           canView: canViewUsers,
         },
         {
-          title: "Session Note",
+          title: "Session Notes",
           description: "Document session details and interventions",
           href: "/session-note",
           icon: NotebookPen,

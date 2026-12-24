@@ -23,6 +23,8 @@ export function CaseSupervisionLogTable() {
     filters,
     clientOptions,
     providerOptions,
+    supervisorsLoading,
+    supervisorsError,
     hasActiveFilters,
     clearFilters,
     pagination,
@@ -83,9 +85,14 @@ export function CaseSupervisionLogTable() {
             value={filters.filterProvider}
             onChange={filters.onProviderChange}
             options={providerOptions}
+            disabled={filters.filterClient === "all" || supervisorsLoading}
             searchable
           />
         </div>
+
+        {supervisorsError && (
+          <p role="alert" className="mt-3 text-sm text-red-600">Couldn&apos;t load supervisors. Reload the page to retry.</p>
+        )}
 
         {hasActiveFilters && (
           <div className="mt-3 flex justify-end">

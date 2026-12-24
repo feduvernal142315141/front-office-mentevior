@@ -166,10 +166,7 @@ export function BatchClaimsTable({ deniedOnly, canEdit, canDelete }: BatchClaims
               setStatus(value as ClaimMdEffectiveStatus | "")
               setPage(1)
             }}
-            options={[
-              { value: "", label: deniedOnly ? "Denied and rejected" : "All statuses" },
-              ...statusOptions,
-            ]}
+            options={statusOptions}
             clearable
           />
         </div>

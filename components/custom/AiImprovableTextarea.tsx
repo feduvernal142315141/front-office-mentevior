@@ -3,7 +3,7 @@
 import { useRef, useState } from "react"
 import { Eraser, Loader2, Sparkles, Undo2 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { type FloatingTextareaProps } from "./FloatingTextarea"
+import { FloatingTextarea, type FloatingTextareaProps } from "./FloatingTextarea"
 import { FloatingRichText } from "./FloatingRichText"
 import { isRichTextEmpty, looksLikeHtml, plainTextToHtml, richTextToPlainText } from "@/components/rich-text"
 import { useImproveAppointmentNoteSummary } from "@/lib/modules/appointment-notes/hooks/use-improve-appointment-note-summary"
@@ -96,8 +96,8 @@ export function AiImprovableTextarea({
   const [canUndo, setCanUndo] = useState(false)
 
   const summaryText = value ?? ""
-  // Los campos guardan HTML; la IA recibe y devuelve texto plano
-  const abc = richTextToPlainText(abcNotes).trim()
+  // ABC es texto plano; los campos enriquecidos se convierten antes de enviarlos a la IA
+  const abc = abcNotes.trim()
   const hasAbc = abc.length > 0
   const text = [richTextToPlainText(contextNotes).trim(), abc].filter(Boolean).join("\n\n") || richTextToPlainText(fallbackNotes).trim()
   const canGenerate = text.length > 0
@@ -143,7 +143,7 @@ export function AiImprovableTextarea({
   return (
     <div className="space-y-4">
       {/* ABC — ephemeral clinician notes (optional); sent in `text` to the AI */}
-      <FloatingRichText
+      <FloatingTextarea
         label="ABC (optional)"
         value={abcNotes}
         onChange={onAbcNotesChange}

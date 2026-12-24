@@ -1,17 +1,30 @@
 "use client"
 
 import { Settings, FileText, Award, Sliders } from "lucide-react"
-import { useState, useCallback } from "react"
+import { Suspense, useState, useCallback } from "react"
+import { useSearchParams } from "next/navigation"
 import { Card } from "@/components/custom/Card"
+import { initialManagerTab } from "./manager-tabs"
 import { Tabs, type TabItem } from "@/components/custom/Tabs"
 import { GeneralInformationForm } from "./general-information/components/GeneralInformationForm"
 import { CredentialsSignatureOverview } from "./credentials-signature/components/CredentialsSignatureOverview"
 import { RequiredDocumentsOverview } from "./required-documents/components/RequiredDocumentsOverview"
 import { useAuth } from "@/lib/hooks/use-auth"
 
+/** La pestaña inicial sale de `?tab=`: leer la URL pide un límite de Suspense */
 export default function ManagerPage() {
+  return (
+    <Suspense fallback={null}>
+      <ManagerPageContent />
+    </Suspense>
+  )
+}
+
+function ManagerPageContent() {
   const { user, requiredOptions } = useAuth()
-  const [activeTab, setActiveTab] = useState("general")
+  // El dashboard enlaza a una pestaña concreta: `?tab=credentials` o `?tab=documents`
+  const searchParams = useSearchParams()
+  const [activeTab, setActiveTab] = useState<string>(() => initialManagerTab(searchParams.get("tab")))
   const [documentsAlertCount, setDocumentsAlertCount] = useState(0)
 
   const handleDocumentsAlertChange = useCallback((count: number) => {
@@ -77,7 +90,7 @@ export default function ManagerPage() {
         </div>
 
         <Card variant="elevated" padding="none">
-          <Tabs items={tabs} defaultTab="general" onChange={setActiveTab} />
+          <Tabs items={tabs} defaultTab={tabs.some((tab) => tab.id === activeTab) ? activeTab : "general"} onChange={setActiveTab} />
         </Card>
       </div>
     </div>

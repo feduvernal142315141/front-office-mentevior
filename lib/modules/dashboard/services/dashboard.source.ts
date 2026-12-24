@@ -1,4 +1,4 @@
-import type { DashboardScope, DashboardSummary } from "@/lib/types/dashboard.types"
+import type { DashboardPeriod, DashboardScope, DashboardSummary } from "@/lib/types/dashboard.types"
 import { fetchDashboardSummaryMock } from "../mocks/dashboard.mock"
 import { fetchDashboardSummaryReal } from "./dashboard.service"
 
@@ -19,6 +19,9 @@ import { fetchDashboardSummaryReal } from "./dashboard.service"
  */
 export const IS_DASHBOARD_MOCKED = process.env.NEXT_PUBLIC_DASHBOARD_MOCK === "true"
 
-export function fetchDashboardSummary(scope: DashboardScope = "company"): Promise<DashboardSummary> {
-  return IS_DASHBOARD_MOCKED ? fetchDashboardSummaryMock(scope) : fetchDashboardSummaryReal(scope)
+export function fetchDashboardSummary(
+  scope: DashboardScope = "company",
+  period?: DashboardPeriod,
+): Promise<DashboardSummary> {
+  return IS_DASHBOARD_MOCKED ? fetchDashboardSummaryMock(scope, period) : fetchDashboardSummaryReal(scope, period)
 }

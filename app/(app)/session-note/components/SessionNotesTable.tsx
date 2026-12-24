@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect } from "react"
 import { toast } from "sonner"
-import { useSessionNotesTable } from "../hooks/useSessionNotesTable"
+import { SIGNATURE_FILTER_OPTIONS, useSessionNotesTable } from "../hooks/useSessionNotesTable"
 import { CustomTable } from "@/components/custom/CustomTable"
 import { Card } from "@/components/custom/Card"
 import { Button } from "@/components/custom/Button"
@@ -65,7 +65,7 @@ export function SessionNotesTable() {
   return (
     <div className="space-y-4">
       <Card variant="elevated" padding="md">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           <PremiumDateRangePicker
             label="Date range"
             startValue={filters.filterDateFrom}
@@ -93,6 +93,12 @@ export function SessionNotesTable() {
             value={filters.filterBillingCode}
             onChange={filters.onBillingCodeChange}
             onBlur={() => {}}
+          />
+          <FloatingSelect
+            label="Signature"
+            value={filters.filterSignature}
+            onChange={filters.onSignatureChange}
+            options={SIGNATURE_FILTER_OPTIONS}
           />
         </div>
         {hasActiveFilters && (

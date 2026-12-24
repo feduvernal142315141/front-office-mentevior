@@ -14,13 +14,15 @@ import { useIntervalDatasheet } from "./useIntervalDatasheet"
 import { getDateKey, parseLocalDate, calculateIntervalPercentage, countPositive, countAnswered } from "./interval-datasheet.types"
 import {
   DatasheetGridFrame, DatasheetHeader, RowLabel, NoteButton, SaveBar, AnimatePresence,
-  TreatmentNotStartedNotice,
+  TreatmentNotStartedNotice, PreTreatmentDataNotice,
   BaselineSetupNeededNotice,
   ProviderInitialsRow,
 } from "./shared-datasheet-components"
 import { providerInitialsByDate, staffInitials } from "./provider-initials"
 import { isTreatmentDay, treatmentStartKey } from "@/lib/modules/data-collection-chart/treatment"
 import { DatasheetChart } from "./DatasheetChart"
+import { computeGapDateKeys } from "./datasheet-utils"
+import { usePreTreatmentData } from "./usePreTreatmentData"
 import {
   appointmentIdForDate,
   appointmentsForDates,
@@ -60,8 +62,10 @@ export function IntervalDatasheet({ clientId, activeItem, categoryTypeName, dcCo
 
   // Data is only collected from the first objective's Start date on (treatment start)
   const treatmentStart = treatmentStartKey(activeItem.objetive)
+  // Data saved before treatment anyway: the chart skips it, the grid keeps those days reachable
+  const preTreatment = usePreTreatmentData(activeItem.id, treatmentStart)
   const canCollect = (dateKey: string) => isTreatmentDay(dateKey, treatmentStart)
-  const ds = useIntervalDatasheet(numberOfIntervals, activeItem.baseline, treatmentStart)
+  const ds = useIntervalDatasheet(numberOfIntervals, activeItem.baseline, treatmentStart, preTreatment.earliest)
 
   // Cada día de baseline tiene su propia configuración (por defecto la del Type); se muestra en su columna
   const baselineConfigByDate = useMemo(() => {
@@ -90,34 +94,10 @@ export function IntervalDatasheet({ clientId, activeItem, categoryTypeName, dcCo
   }, [activeItem.baseline])
 
   // --- Gap detection ---
-  const gapDateKeys = useMemo(() => {
-    const bls = activeItem.baseline
-    if (!bls || bls.length === 0) return new Set<string>()
-    const blDates = bls.filter((b) => b.date).map((b) => parseLocalDate(b.date))
-    if (blDates.length === 0) return new Set<string>()
-    const blDateKeys = new Set(blDates.map((d) => getDateKey(d)))
-    const firstBlTime = Math.min(...blDates.map((d) => d.getTime()))
-    const lastBlTime = Math.max(...blDates.map((d) => d.getTime()))
-    const objs = activeItem.objetive
-    const stoTimes = (objs ?? []).filter((o) => o.startDate).map((o) => parseLocalDate(o.startDate).getTime())
-    const endBoundary = stoTimes.length > 0 ? Math.min(...stoTimes) : lastBlTime + 1
-    if (endBoundary <= firstBlTime) return new Set<string>()
-    const keys = new Set<string>()
-    const cursor = new Date(firstBlTime)
-    cursor.setDate(cursor.getDate() + 1)
-    while (cursor.getTime() <= lastBlTime) {
-      const key = getDateKey(cursor)
-      if (!blDateKeys.has(key)) keys.add(key)
-      cursor.setDate(cursor.getDate() + 1)
-    }
-    const gapCursor = new Date(lastBlTime)
-    gapCursor.setDate(gapCursor.getDate() + 1)
-    while (gapCursor.getTime() < endBoundary) {
-      keys.add(getDateKey(gapCursor))
-      gapCursor.setDate(gapCursor.getDate() + 1)
-    }
-    return keys
-  }, [activeItem.baseline, activeItem.objetive])
+  const gapDateKeys = useMemo(
+    () => computeGapDateKeys(activeItem.baseline, activeItem.objetive, preTreatment.dateKeys),
+    [activeItem.baseline, activeItem.objetive, preTreatment.dateKeys],
+  )
 
   const visibleDays = useMemo(() => {
     const filtered = ds.rangeDays.filter((day) => !gapDateKeys.has(getDateKey(day)))
@@ -202,11 +182,13 @@ export function IntervalDatasheet({ clientId, activeItem, categoryTypeName, dcCo
     records: dcValues.records,
     canEdit,
     isBaselineDate: ds.isBaselineDate,
-    canCollect,
+    canCollect: (key) => canCollect(key) || preTreatment.dateKeys.has(key),
     appointmentsByDate: clientAppointments.appointmentsByDate,
     pendingDateKeys: ds.getChangedDcDateKeys,
     onCleared: () => { seededDcRef.current = null },
-    refetch: dcValues.refetch,
+    refetch: async () => {
+      await Promise.all([dcValues.refetch(), preTreatment.refetch()])
+    },
     onItemsReload,
   })
 
@@ -324,6 +306,7 @@ export function IntervalDatasheet({ clientId, activeItem, categoryTypeName, dcCo
         const key = getDateKey(day)
         return !ds.isBaselineDate(key) && !canCollect(key) && clientAppointments.appointmentsByDate.has(key)
       }) && <TreatmentNotStartedNotice />}
+      {displayDays.some((day) => preTreatment.dateKeys.has(getDateKey(day))) && <PreTreatmentDataNotice />}
 
       {canEdit && displayDays.some((day) => baselinesNeedingSetup.has(getDateKey(day))) && <BaselineSetupNeededNotice />}
 

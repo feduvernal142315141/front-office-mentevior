@@ -493,3 +493,16 @@ export function TreatmentNotStartedNotice() {
     </div>
   )
 }
+
+/** Shown when the grid holds data saved before treatment started: the chart doesn't plot it */
+export function PreTreatmentDataNotice() {
+  return (
+    <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700">
+      <Info className="mt-px h-3.5 w-3.5 shrink-0" />
+      <span>
+        Some data was saved before treatment started (the first STO&apos;s Start date). It is not shown in the
+        chart. Review it here and clear it if it doesn&apos;t belong.
+      </span>
+    </div>
+  )
+}

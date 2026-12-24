@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { CalendarRange, FileDown, Pencil, Trash2 } from "lucide-react"
+import { CalendarRange, Eye, FileDown, Pencil, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import type { CustomTableColumn } from "@/components/custom/CustomTable"
 import { useModulePermissions } from "@/lib/hooks/use-module-permissions"
@@ -18,7 +18,7 @@ import {
   providerFilter,
 } from "@/lib/modules/case-supervision-log/utils/filters"
 import { useClientsByLoggedUser } from "@/lib/modules/clients/hooks/use-clients-by-logged-user"
-import { useUsers } from "@/lib/modules/users/hooks/use-users"
+import { useSupervisorOptions } from "@/lib/modules/case-supervision-log/hooks/use-supervisor-options"
 import { buildFilters, type FilterRule } from "@/lib/utils/query-filters"
 import { formatReportMonthLong } from "@/lib/utils/report-month"
 import { cn } from "@/lib/utils"
@@ -27,7 +27,7 @@ import { useAuditModalState } from "@/lib/modules/audit/hooks/use-audit-modal-st
 
 export function useCaseSupervisionLogTable() {
   const router = useRouter()
-  const { canCreate, canDelete } = useModulePermissions(PermissionModule.CASE_SUPERVISION)
+  const { canCreate, canView, canEdit, canDelete } = useModulePermissions(PermissionModule.CASE_SUPERVISION)
   const auditModal = useAuditModalState<CaseSupervisionLogListItem>()
   const openAuditModal = auditModal.openFor
 
@@ -44,19 +44,17 @@ export function useCaseSupervisionLogTable() {
   const [isDeleting, setIsDeleting] = useState(false)
 
   const { clients } = useClientsByLoggedUser({ page: 0, pageSize: 200 })
-  const { users: allUsers } = useUsers({ pageSize: 100 })
+  const { options: supervisors, isLoading: supervisorsLoading, error: supervisorsError } = useSupervisorOptions(filterClient)
 
   const clientOptions = useMemo(() => {
     const options = clients.filter((c) => c.fullName).map((c) => ({ value: c.id, label: c.fullName }))
     return [{ value: "all", label: "All Clients" }, ...options]
   }, [clients])
 
-  const providerOptions = useMemo(() => {
-    const options = allUsers
-      .filter((u) => u.active && !u.terminated)
-      .map((u) => ({ value: u.id, label: u.fullName }))
-    return [{ value: "all", label: "All Supervisors" }, ...options]
-  }, [allUsers])
+  const providerOptions = useMemo(
+    () => [{ value: "all", label: "All Supervisors" }, ...supervisors],
+    [supervisors],
+  )
 
   const filters = useMemo(() => {
     const rules: FilterRule[] = []
@@ -165,16 +163,18 @@ export function useCaseSupervisionLogTable() {
               <FileDown className="h-4 w-4" />
             </IconButton>
 
-            <IconButton
-              tone="blue"
-              title="Edit report"
-              onClick={(event) => {
-                event.stopPropagation()
-                router.push(`/case-supervision-log/${item.id}`)
-              }}
-            >
-              <Pencil className="h-4 w-4" />
-            </IconButton>
+            {(canEdit || canView) && (
+              <IconButton
+                tone="blue"
+                title={canEdit ? "Edit report" : "View report"}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  router.push(`/case-supervision-log/${item.id}`)
+                }}
+              >
+                {canEdit ? <Pencil className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </IconButton>
+            )}
             {canDelete && (
               <IconButton
                 tone="red"
@@ -198,7 +198,7 @@ export function useCaseSupervisionLogTable() {
         ),
       },
     ],
-    [canDelete, router, openAuditModal],
+    [canView, canEdit, canDelete, router, openAuditModal],
   )
 
   return {
@@ -218,11 +218,13 @@ export function useCaseSupervisionLogTable() {
         setFilterMonthTo(to)
         setPage(1)
       },
-      onClientChange: (value: string) => { setFilterClient(value); setPage(1) },
+      onClientChange: (value: string) => { setFilterClient(value); setFilterProvider("all"); setPage(1) },
       onProviderChange: (value: string) => { setFilterProvider(value); setPage(1) },
     },
     clientOptions,
     providerOptions,
+    supervisorsLoading,
+    supervisorsError,
     hasActiveFilters,
     clearFilters,
     pagination: {

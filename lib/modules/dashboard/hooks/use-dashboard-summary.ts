@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import type { DashboardScope, DashboardSummary } from "@/lib/types/dashboard.types"
+import type { DashboardPeriod, DashboardScope, DashboardSummary } from "@/lib/types/dashboard.types"
 import { fetchDashboardSummary } from "../services/dashboard.source"
 import { type DashboardError, toDashboardError } from "../services/dashboard-error"
 
@@ -30,7 +30,11 @@ interface UseDashboardSummaryReturn {
 export function useDashboardSummary(
   /** `null` = todavía no se sabe el alcance; no se pide nada y se sigue cargando */
   scope: DashboardScope | null = "company",
+  /** Rango de los KPIs de sesiones; cambiarlo recarga sin vaciar la vista */
+  period?: DashboardPeriod,
 ): UseDashboardSummaryReturn {
+  const startDate = period?.startDate
+  const endDate = period?.endDate
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
@@ -49,7 +53,10 @@ export function useDashboardSummary(
     setError(null)
 
     try {
-      const data = await fetchDashboardSummary(scope)
+      const data = await fetchDashboardSummary(
+        scope,
+        startDate && endDate ? { startDate, endDate } : undefined,
+      )
       if (requestId !== requestIdRef.current) return
 
       setSummary(data)
@@ -67,7 +74,7 @@ export function useDashboardSummary(
         setIsRefreshing(false)
       }
     }
-  }, [scope])
+  }, [scope, startDate, endDate])
 
   useEffect(() => {
     void load()

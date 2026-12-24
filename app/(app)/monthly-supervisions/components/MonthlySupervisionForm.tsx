@@ -46,13 +46,13 @@ import { SupervisionOptionsChecklist } from "./SupervisionOptionsChecklist"
 import { SupervisionEditableOptionsTable } from "./SupervisionEditableOptionsTable"
 import { MonthlySupervisionRequirementsTable } from "./MonthlySupervisionRequirementsTable"
 import { SupervisionSignatures } from "./SupervisionSignatures"
+import { ADMINISTRATION_MEMBER_USER_TYPE_ID } from "@/lib/utils/company-access"
 
 interface MonthlySupervisionFormProps {
   /** Presente al editar un reporte existente */
   monthlySupervisionId?: string
 }
 
-const ADMINISTRATION_MEMBER_USER_TYPE_ID = "2f7af3a7-7080-40cb-9792-4676f1ebb01a"
 
 function hoursBetween(start?: string, end?: string): number {
   if (!start || !end) return 0

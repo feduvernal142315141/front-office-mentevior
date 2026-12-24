@@ -144,9 +144,12 @@ export function resolveRouteModule(pathname: string): string | null {
   return ROUTE_TO_PERMISSION_MAP[baseRoute] ?? null
 }
 
-/** CREATE en /create o /new; EDIT en /edit. */
+/** Acción requerida para rutas con permisos específicos. */
 export function resolveRouteRequiredAction(pathname: string): PermissionAction | null {
   const normalized = pathname.split("?")[0]
+  if (/^\/clinical-monthly\/[^/]+\/view\/?$/.test(normalized)) {
+    return PermissionAction.READ
+  }
   if (/\/create(\/|$)/.test(normalized) || /\/new(\/|$)/.test(normalized)) {
     return PermissionAction.CREATE
   }

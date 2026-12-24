@@ -66,3 +66,32 @@ export function toClientHref(
   const bare = BARE_CLIENT_ROUTE.exec(href)
   return bare ? clientProfileHref(bare[1], step) : href
 }
+
+/** Pestañas de la ficha de un miembro del staff que el dashboard sabe enlazar */
+export type StaffManagerTab = "credentials" | "documents"
+
+/**
+ * Ficha del miembro del staff en la pestaña donde se resuelve el pendiente.
+ * El usuario logueado se abre en "My profile": la ficha de `/users` pide el
+ * permiso de staff, que un proveedor no tiene para verse a sí mismo.
+ */
+export function staffManagerHref(userId: string, tab: StaffManagerTab, currentUserId?: string): string {
+  return userId === currentUserId ? `/my-profile/manager?tab=${tab}` : `/users/${userId}/manager?tab=${tab}`
+}
+
+/**
+ * Destino de un pendiente de staff (credencial o documento de RRHH): el `href`
+ * del backend si es una ruta interna; si no, la ficha del dueño (SCRUM-311 punto 9).
+ */
+export function toStaffHref(value: unknown, tab: StaffManagerTab, userId?: string): string | undefined {
+  const href = toInternalHref(value)
+  if (href) return href
+  return userId && UUID.test(userId) ? staffManagerHref(userId, tab) : undefined
+}
+
+/** La ficha propia se abre en "My profile" (ver `staffManagerHref`) */
+export function toOwnProfileHref(href: string | undefined, currentUserId?: string): string | undefined {
+  if (!href || !currentUserId) return href
+  const match = /^\/users\/([^/?#]+)\/manager(\?.*)?$/.exec(href)
+  return match && match[1] === currentUserId ? `/my-profile/manager${match[2] ?? ""}` : href
+}
