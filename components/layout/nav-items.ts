@@ -42,7 +42,7 @@ export const navItems: NavItem[] = [
         href: "/users",
       },
       {
-        label: "Session Note",
+        label: "Session Notes",
         href: "/session-note",
       },
       {

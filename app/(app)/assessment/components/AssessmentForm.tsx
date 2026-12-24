@@ -111,6 +111,7 @@ interface AssessmentFormProps {
   assessmentId?: string
   assessmentType?: AssessmentType
   onAssessmentTypeChange?: (value: AssessmentType) => void
+  onEditedAssessmentTypeChange?: (value: AssessmentType) => void
 }
 
 /** Valida los campos y secciones obligatorios antes de crear o actualizar. */
@@ -118,6 +119,7 @@ export function AssessmentForm({
   assessmentId,
   assessmentType = "INITIAL_ASSESSMENT",
   onAssessmentTypeChange,
+  onEditedAssessmentTypeChange,
 }: AssessmentFormProps) {
   const router = useRouter()
   const alert = useAlert()
@@ -191,6 +193,12 @@ export function AssessmentForm({
     hasServicePlanFieldChanges,
     isSaving,
   } = useAssessmentForm({ assessmentId, assessmentType })
+
+  useEffect(() => {
+    if (isEditing && assessment) {
+      onEditedAssessmentTypeChange?.(selectedAssessmentType)
+    }
+  }, [assessment, isEditing, onEditedAssessmentTypeChange, selectedAssessmentType])
 
   useEffect(() => {
     const hasCaregiverSignature = Boolean(formData.caregiverSignatureImage)
