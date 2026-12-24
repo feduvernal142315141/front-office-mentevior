@@ -18,6 +18,11 @@ export interface FigureImageAttrs {
   width: number
   align: ImageAlign
   wrap: ImageWrap
+  /**
+   * Free position of an in-line image: its left edge as a % of the text column, set by dragging.
+   * null = placed by align. align still holds the nearest of left / center / right.
+   */
+  offset: number | null
   caption: string
   /** Natural width / height of the file, measured on insert */
   naturalRatio: number | null
@@ -57,6 +62,19 @@ const positiveNumber = (value: string | null): number | null => {
 
 const FRAMES: ImageFrame[] = ["border", "rounded", "shadow"]
 
+/** The left offset an in-line image is drawn with: within the column, or none */
+export function imageOffset(attrs: Pick<FigureImageAttrs, "offset" | "width" | "wrap">): number | null {
+  if (attrs.wrap !== "none" || attrs.offset === null || attrs.offset === undefined) return null
+  const n = Number(attrs.offset)
+  if (!Number.isFinite(n)) return null
+  return Math.round(Math.min(Math.max(n, 0), 100 - clampWidth(attrs.width)) * 10) / 10
+}
+
+const percent = (value: string | undefined): number | null => {
+  const match = /^(-?\d+(?:\.\d+)?)%$/.exec((value ?? "").trim())
+  return match ? Number(match[1]) : null
+}
+
 /** Attributes read from a stored <figure> (or a plain pasted <img>) */
 function readFigure(figure: HTMLElement | null, img: HTMLImageElement): Partial<FigureImageAttrs> | false {
   const src = img.getAttribute("src") ?? ""
@@ -73,6 +91,7 @@ function readFigure(figure: HTMLElement | null, img: HTMLImageElement): Partial<
     width: clampWidth(get("data-width") ?? parseFloat(figure?.style.width || "100")),
     align: align === "left" || align === "right" ? align : "center",
     wrap: wrap === "left" || wrap === "right" ? wrap : "none",
+    offset: wrap === "left" || wrap === "right" ? null : percent(figure?.style.marginLeft),
     caption: figure?.querySelector("figcaption")?.textContent ?? "",
     naturalRatio: positiveNumber(get("data-natural")),
     displayRatio: positiveNumber(get("data-ratio")),
@@ -92,12 +111,13 @@ function readFigure(figure: HTMLElement | null, img: HTMLImageElement): Partial<
 export function renderFigure(attrs: FigureImageAttrs, extra: Record<string, unknown> = {}): DOMOutputSpec {
   const geometry = imageGeometry(attrs)
   const flip = `${attrs.flipX ? "x" : ""}${attrs.flipY ? "y" : ""}`
+  const offset = imageOffset(attrs)
   const figure = mergeAttributes(
     {
       "data-type": "image",
       "data-align": attrs.align,
       "data-width": String(attrs.width),
-      style: `width: ${attrs.width}%`,
+      style: offset === null ? `width: ${attrs.width}%` : `width: ${attrs.width}%; margin-left: ${offset}%`,
       ...(attrs.wrap !== "none" ? { "data-wrap": attrs.wrap } : {}),
       ...(attrs.naturalRatio ? { "data-natural": String(attrs.naturalRatio) } : {}),
       ...(attrs.displayRatio ? { "data-ratio": String(attrs.displayRatio) } : {}),
@@ -160,6 +180,7 @@ export const FigureImage = Node.create({
       width: plain(100),
       align: plain("center"),
       wrap: plain("none"),
+      offset: plain(null),
       caption: plain(""),
       naturalRatio: plain(null),
       displayRatio: plain(null),

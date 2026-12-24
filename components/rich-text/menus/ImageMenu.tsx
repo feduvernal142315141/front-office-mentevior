@@ -88,6 +88,8 @@ export function ImageMenu({
   const update = (next: Partial<FigureImageAttrs>) => editor.chain().focus().updateImage(next).run()
   const frame = attrs?.frame ?? []
   const position = POSITIONS.find((p) => p.value.align === attrs?.align && p.value.wrap === attrs?.wrap) ?? POSITIONS[1]
+  // Dragged to a free spot: no preset is the current one
+  const freelyPlaced = attrs?.offset !== null && attrs?.offset !== undefined && attrs.wrap === "none"
 
   const rotateBy = (delta: number) => {
     if (!attrs) return
@@ -118,7 +120,7 @@ export function ImageMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent container={container} className={MENU_CLASS} onCloseAutoFocus={(e) => e.preventDefault()}>
           {POSITIONS.map((p) => (
-            <DropdownMenuItem key={p.label} className={cn(ITEM, p === position && "bg-blue-50 text-blue-700")} onSelect={() => update(p.value)}>
+            <DropdownMenuItem key={p.label} className={cn(ITEM, p === position && !freelyPlaced && "bg-blue-50 text-blue-700")} onSelect={() => update({ ...p.value, offset: null })}>
               <p.icon className={cn("h-4 w-4", p.value.wrap === "right" && "-scale-x-100")} aria-hidden />
               <span className="flex flex-col">
                 <span>{p.label}</span>

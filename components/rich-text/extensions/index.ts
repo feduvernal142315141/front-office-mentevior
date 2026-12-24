@@ -11,6 +11,7 @@ import type { RichTextFeatureSet } from "../types"
 import { isSafeLinkUrl } from "../core/url"
 import { BlockFormat } from "./block-format"
 import { FigureImage } from "./figure-image"
+import { ImageDragLayout } from "./image-drag-layout"
 import { MediaPaste } from "./media-paste"
 import { SearchReplace } from "./search-replace"
 import { tableExtensions } from "./tables"
@@ -82,7 +83,7 @@ export function buildExtensions({ features, placeholder, maxLength, onImageFiles
   if (has("subscript")) extensions.push(Subscript)
   if (has("superscript")) extensions.push(Superscript)
   if (has("taskList")) extensions.push(TaskList, TaskItem.configure({ nested: true }))
-  if (has("image")) extensions.push(FigureImage, MediaPaste.configure({ onImageFiles }))
+  if (has("image")) extensions.push(FigureImage, ImageDragLayout, MediaPaste.configure({ onImageFiles }))
   if (has("table")) extensions.push(...tableExtensions())
   if (has("searchReplace")) extensions.push(SearchReplace)
 
