@@ -1,0 +1,375 @@
+/*
+ * Content styles shared by RichTextEditor (.rte-content) and RichTextViewer (.rte-viewer):
+ * a document looks the same while it is edited and when it is read.
+ */
+
+.rte-content,
+.rte-viewer {
+  --rte-text: #1e293b;
+  --rte-muted: #64748b;
+  --rte-border: #e2e8f0;
+  --rte-border-strong: #94a3b8;
+  --rte-accent: #2563eb;
+  --rte-code-bg: #f1f5f9;
+  color: var(--rte-text);
+  font-size: 15px;
+  line-height: 1.65;
+  word-wrap: break-word;
+  overflow-wrap: anywhere;
+  font-variant-ligatures: none;
+}
+
+.rte-content {
+  min-height: 100%;
+  white-space: pre-wrap;
+  caret-color: var(--rte-accent);
+}
+
+.rte-surface--page .rte-content {
+  max-width: 816px;
+  width: calc(100% - 48px);
+  margin: 24px auto;
+  padding: 56px 64px;
+  min-height: calc(100% - 48px);
+  background: #fff;
+  border: 1px solid var(--rte-border);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 32px -12px rgba(15, 23, 42, 0.12);
+}
+
+/* Full screen: a comfortable reading width, centered, instead of lines across the whole screen */
+.rte-shell[data-fullscreen] .rte-surface:not(.rte-surface--page) .rte-content {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 32px 8px 48px;
+}
+
+/* The page layout follows the editor's own width (a modal, a column, a phone), not the window */
+.rte-scroll {
+  container-type: inline-size;
+}
+
+@container (max-width: 640px) {
+  .rte-surface--page .rte-content {
+    width: 100%;
+    margin: 0;
+    padding: 20px 16px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .rte-surface--page .rte-content {
+    width: 100%;
+    margin: 0;
+    padding: 20px 16px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+.rte-surface--compact .rte-content {
+  font-size: 14.5px;
+}
+
+.rte-content > * + *,
+.rte-viewer > * + * {
+  margin-top: 0.65em;
+}
+
+.rte-content p,
+.rte-viewer p {
+  margin: 0;
+}
+.rte-content * + p,
+.rte-viewer * + p {
+  margin-top: 0.65em;
+}
+
+.rte-content h1, .rte-viewer h1 { font-size: 1.85em; line-height: 1.2; font-weight: 700; letter-spacing: -0.02em; margin-top: 1.1em; }
+.rte-content h2, .rte-viewer h2 { font-size: 1.45em; line-height: 1.25; font-weight: 700; letter-spacing: -0.015em; margin-top: 1em; }
+.rte-content h3, .rte-viewer h3 { font-size: 1.2em; line-height: 1.3; font-weight: 650; margin-top: 0.9em; }
+.rte-content h4, .rte-viewer h4 { font-size: 1.05em; font-weight: 650; margin-top: 0.85em; }
+.rte-content h5, .rte-viewer h5 { font-size: 0.95em; font-weight: 650; margin-top: 0.8em; }
+.rte-content h6, .rte-viewer h6 { font-size: 0.8em; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--rte-muted); margin-top: 0.8em; }
+.rte-content > :first-child, .rte-viewer > :first-child { margin-top: 0; }
+
+.rte-content a,
+.rte-viewer a {
+  color: var(--rte-accent);
+  text-decoration: underline;
+  text-decoration-color: rgba(37, 99, 235, 0.35);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.rte-content a:hover,
+.rte-viewer a:hover {
+  text-decoration-color: currentColor;
+}
+
+.rte-content mark,
+.rte-viewer mark {
+  border-radius: 3px;
+  padding: 0 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  color: inherit;
+  background-color: #fef08a;
+}
+
+.rte-content ul, .rte-viewer ul { list-style: disc; padding-left: 1.6em; }
+.rte-content ol, .rte-viewer ol { list-style: decimal; padding-left: 1.6em; }
+.rte-content ul ul, .rte-viewer ul ul { list-style: circle; }
+.rte-content ul ul ul, .rte-viewer ul ul ul { list-style: square; }
+.rte-content ol ol, .rte-viewer ol ol { list-style: lower-alpha; }
+.rte-content ol ol ol, .rte-viewer ol ol ol { list-style: lower-roman; }
+.rte-content li, .rte-viewer li { margin-top: 0.2em; }
+.rte-content li > p, .rte-viewer li > p { margin: 0; }
+.rte-content li::marker, .rte-viewer li::marker { color: var(--rte-muted); }
+
+.rte-content ul[data-type="taskList"],
+.rte-viewer ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0.2em;
+}
+.rte-content ul[data-type="taskList"] li,
+.rte-viewer ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55em;
+}
+.rte-content ul[data-type="taskList"] li > label,
+.rte-viewer ul[data-type="taskList"] li > label {
+  flex: 0 0 auto;
+  margin-top: 0.22em;
+  user-select: none;
+}
+.rte-content ul[data-type="taskList"] li > div,
+.rte-viewer ul[data-type="taskList"] li > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.rte-content ul[data-type="taskList"] input[type="checkbox"],
+.rte-viewer ul[data-type="taskList"] input[type="checkbox"] {
+  width: 1em;
+  height: 1em;
+  accent-color: var(--rte-accent);
+  cursor: pointer;
+}
+.rte-viewer ul[data-type="taskList"] input[type="checkbox"] { cursor: default; }
+.rte-content ul[data-type="taskList"] li[data-checked="true"] > div,
+.rte-viewer ul[data-type="taskList"] li[data-checked="true"] > div {
+  color: var(--rte-muted);
+  text-decoration: line-through;
+}
+
+.rte-content blockquote,
+.rte-viewer blockquote {
+  border-left: 3px solid #cbd5e1;
+  padding: 0.15em 0 0.15em 1em;
+  color: #475569;
+}
+
+.rte-content hr,
+.rte-viewer hr {
+  border: 0;
+  border-top: 1px solid var(--rte-border);
+  margin: 1.5em 0;
+}
+.rte-content hr.ProseMirror-selectednode { border-top-color: var(--rte-accent); }
+
+.rte-content code,
+.rte-viewer code {
+  background: var(--rte-code-bg);
+  border-radius: 5px;
+  padding: 0.12em 0.35em;
+  font-size: 0.88em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.rte-content pre,
+.rte-viewer pre {
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 10px;
+  padding: 0.9em 1.1em;
+  overflow-x: auto;
+  white-space: pre;
+  font-size: 0.86em;
+  line-height: 1.55;
+}
+.rte-content pre code,
+.rte-viewer pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+
+/*
+ * Images (editor and viewer share these rules, so both look the same):
+ * - in line: a block aligned left / center / right
+ * - wrapped: floated left / right with the text flowing around it
+ * - rotated, flipped or cropped: a box with the rotated bounding-box ratio holds the image
+ */
+.rte-content figure[data-type="image"],
+.rte-viewer figure[data-type="image"] {
+  margin: 1em auto;
+  max-width: 100%;
+}
+.rte-content figure[data-align="left"],
+.rte-viewer figure[data-align="left"] { margin-left: 0; margin-right: auto; }
+.rte-content figure[data-align="right"],
+.rte-viewer figure[data-align="right"] { margin-left: auto; margin-right: 0; }
+.rte-content figure[data-wrap="left"],
+.rte-viewer figure[data-wrap="left"] { float: left; margin: 0.35em 1.4em 0.8em 0; }
+.rte-content figure[data-wrap="right"],
+.rte-viewer figure[data-wrap="right"] { float: right; margin: 0.35em 0 0.8em 1.4em; }
+.rte-content::after,
+.rte-viewer::after { content: ""; display: table; clear: both; }
+
+.rte-content figure[data-type="image"] img,
+.rte-viewer figure[data-type="image"] img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: none;
+}
+.rte-content figure [data-rte-box],
+.rte-viewer figure [data-rte-box] {
+  position: relative;
+  width: 100%;
+}
+.rte-content figure [data-rte-box] > img,
+.rte-viewer figure [data-rte-box] > img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: auto;
+  object-fit: cover;
+}
+/* Safety net: a box that lost its ratio shows the image plainly instead of letting it escape */
+.rte-content figure [data-rte-box]:not([style*="aspect-ratio"]) > img,
+.rte-viewer figure [data-rte-box]:not([style*="aspect-ratio"]) > img {
+  position: static;
+  width: 100% !important;
+  transform: none !important;
+}
+.rte-content figure[data-frame~="border"] img,
+.rte-viewer figure[data-frame~="border"] img { border: 1px solid #cbd5e1; }
+.rte-content figure[data-frame~="rounded"] img,
+.rte-viewer figure[data-frame~="rounded"] img { border-radius: 14px; }
+.rte-content figure[data-frame~="shadow"] img,
+.rte-viewer figure[data-frame~="shadow"] img { box-shadow: 0 14px 34px -14px rgba(15, 23, 42, 0.45), 0 2px 6px rgba(15, 23, 42, 0.08); }
+.rte-viewer figure a { display: block; }
+.rte-content figcaption,
+.rte-viewer figcaption {
+  margin-top: 0.45em;
+  text-align: center;
+  font-size: 0.86em;
+  color: var(--rte-muted);
+}
+.rte-content .rte-figure { position: relative; }
+
+/* Tables: horizontal scroll on narrow screens, borders by data-border */
+.rte-content .tableWrapper,
+.rte-viewer .rte-table-scroll {
+  overflow-x: auto;
+  margin: 1em 0;
+}
+.rte-content table,
+.rte-viewer table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+.rte-content td, .rte-content th,
+.rte-viewer td, .rte-viewer th {
+  position: relative;
+  border: 1px solid var(--rte-border);
+  padding: 0.45em 0.65em;
+  vertical-align: top;
+  min-width: 4em;
+  box-sizing: border-box;
+}
+.rte-content th,
+.rte-viewer th {
+  background: #f8fafc;
+  font-weight: 600;
+  text-align: left;
+}
+.rte-content td > p, .rte-content th > p,
+.rte-viewer td > p, .rte-viewer th > p { margin: 0; }
+.rte-content table[data-border="strong"] td, .rte-content table[data-border="strong"] th,
+.rte-viewer table[data-border="strong"] td, .rte-viewer table[data-border="strong"] th {
+  border-color: var(--rte-border-strong);
+}
+.rte-viewer table[data-border="none"] td, .rte-viewer table[data-border="none"] th { border-color: transparent; }
+.rte-content table[data-border="none"] td, .rte-content table[data-border="none"] th {
+  border: 1px dashed #e2e8f0;
+}
+
+.rte-content .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(37, 99, 235, 0.12);
+  pointer-events: none;
+  z-index: 2;
+}
+.rte-content .column-resize-handle {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  bottom: -2px;
+  width: 4px;
+  background-color: var(--rte-accent);
+  pointer-events: none;
+  z-index: 3;
+}
+.rte-content.resize-cursor { cursor: col-resize; }
+
+/* Placeholder of an empty document */
+.rte-content p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+/* Find and replace */
+.rte-content .rte-search-match {
+  background: #fde68a;
+  border-radius: 2px;
+}
+.rte-content .rte-search-match--current {
+  background: #f59e0b;
+  color: #fff;
+}
+
+.rte-content .ProseMirror-gapcursor::after { border-top-color: var(--rte-accent); }
+
+.rte-content ::selection { background: rgba(37, 99, 235, 0.18); }
+
+@media (prefers-reduced-motion: reduce) {
+  .rte-shell, .rte-shell * { transition: none !important; animation: none !important; }
+}
+
+/* Dark theme, when the app enables it */
+.dark .rte-content,
+.dark .rte-viewer {
+  --rte-text: #e2e8f0;
+  --rte-muted: #94a3b8;
+  --rte-border: #334155;
+  --rte-border-strong: #64748b;
+  --rte-accent: #60a5fa;
+  --rte-code-bg: #1e293b;
+}
+.dark .rte-shell { background: #0f172a; border-color: #334155; }
+.dark .rte-surface--page .rte-content { background: #0f172a; }
+.dark .rte-content th, .dark .rte-viewer th { background: #1e293b; }
+
+@media print {
+  .rte-viewer { font-size: 11pt; }
+  .rte-viewer .rte-table-scroll { overflow: visible; }
+}

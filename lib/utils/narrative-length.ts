@@ -5,6 +5,8 @@
  * Requisito clínico: mínimo 250 palabras y 250 caracteres. Sin máximo.
  */
 
+import { richTextToPlainText } from "@/components/rich-text/core/serialize"
+
 export const NARRATIVE_MIN_CHARS = 250
 export const NARRATIVE_MIN_WORDS = 250
 
@@ -28,7 +30,9 @@ export interface NarrativeLengthState {
   isValid: boolean
 }
 
-export function getNarrativeLengthState(text: string): NarrativeLengthState {
+export function getNarrativeLengthState(value: string): NarrativeLengthState {
+  // El editor guarda HTML: las etiquetas no cuentan como palabras ni caracteres
+  const text = richTextToPlainText(value)
   const words = countWords(text)
   const chars = countChars(text)
   return {

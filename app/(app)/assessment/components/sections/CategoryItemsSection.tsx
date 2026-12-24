@@ -4,7 +4,7 @@ import { useMemo } from "react"
 import { FolderOpen, Loader2, RotateCcw } from "lucide-react"
 import { FloatingInput } from "@/components/custom/FloatingInput"
 import { FloatingSelect } from "@/components/custom/FloatingSelect"
-import { FloatingTextarea } from "@/components/custom/FloatingTextarea"
+import { FloatingRichText } from "@/components/custom/FloatingRichText"
 import { MultiSelect } from "@/components/custom/MultiSelect"
 import { INTENSITY_KEY_OPTIONS, ASSESSMENT_PDF_STRATEGY_GROUPS } from "@/lib/constants/assessment.constants"
 import { HYPOTHESIZED_FUNCTION_OPTIONS } from "@/lib/constants/hypothesized-function"
@@ -345,7 +345,7 @@ export function CategoryItemsSection({
                   {!isMaladaptive && (
                     <div className="mt-4 space-y-4">
                       <div data-field={`description-${item.id}`}>
-                        <FloatingTextarea
+                        <FloatingRichText
                           label="Description"
                           value={value.description ?? item.description ?? ""}
                           onChange={(v) => onUpdate(item.id, "description", v)}
@@ -355,7 +355,7 @@ export function CategoryItemsSection({
                         />
                       </div>
                       <div data-field={`procedures-${item.id}`}>
-                        <FloatingTextarea
+                        <FloatingRichText
                           label="Procedures"
                           value={value.procedures ?? item.procedures ?? ""}
                           onChange={(v) => onUpdate(item.id, "procedures", v)}

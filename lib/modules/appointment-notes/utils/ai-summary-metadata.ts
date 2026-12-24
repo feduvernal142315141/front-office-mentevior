@@ -1,4 +1,5 @@
 import type { AppointmentNoteCategory } from "@/lib/types/appointment-note.types"
+import { richTextToPlainText } from "@/components/rich-text/core/serialize"
 
 export interface CategoryItemFormDataMap {
   [itemId: string]: { value: number | null; environmentalChange: string }
@@ -115,7 +116,8 @@ export function buildSessionSummaryMetadata97156(params: {
     caregivers: params.caregiverNames,
     clientPresent: params.clientPresent,
     interventions: params.interventionNames,
-    goals: params.goals,
+    // Goals se guarda como HTML; la IA recibe el texto
+    goals: richTextToPlainText(params.goals),
     participants: params.participantNames,
     dataCollectionItems: buildDataCollectionItems(params.categories, params.categoryItems, params.periodNameById),
   }

@@ -10,6 +10,7 @@
 import { Button } from "@/components/custom/Button"
 import { X, Save } from "lucide-react"
 import { useUi } from "@/lib/store/ui.store"
+import { useRichTextUploadsInProgress } from "@/components/rich-text/hooks/use-uploads-in-progress"
 import { cn } from "@/lib/utils"
 
 interface FormBottomBarProps {
@@ -61,6 +62,8 @@ export function FormBottomBar({
   disabled = false,
 }: FormBottomBarProps) {
   const { sidebarCollapsed } = useUi()
+  // Saving mid-upload would drop the image: backend asks to wait until it finishes
+  const uploadingImages = useRichTextUploadsInProgress()
 
   return (
     <div className={cn(
@@ -83,12 +86,12 @@ export function FormBottomBar({
           <Button
             type="submit"
             variant="primary"
-            disabled={isSubmitting || disabled}
+            disabled={isSubmitting || disabled || uploadingImages}
             loading={isSubmitting}
             className="gap-2 flex items-center flex-1 sm:flex-none sm:min-w-[160px]"
           >
             {!isSubmitting && (submitIcon || <Save className="w-4 h-4" />)}
-            {submitText}
+            {uploadingImages && !isSubmitting ? "Uploading image…" : submitText}
           </Button>
         </div>
       </div>

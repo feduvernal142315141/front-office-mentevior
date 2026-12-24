@@ -1,6 +1,10 @@
 "use client"
 
+import type { AssessmentAdditionalFields, AssessmentAdditionalSection, AssessmentAdditionalField } from "@/lib/types/assessment.types"
+import { ADDITIONAL_SECTIONS, normalizeAdditionalFields, additionalFieldsPayload } from "@/lib/modules/assessments/utils/additional-fields"
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { isRichTextEmpty } from "@/components/rich-text/core/serialize"
 import { toast } from "sonner"
 import { findAssessmentValidationTarget } from "./assessment-validation-target"
 import { hasServicePlanChanges, SERVICE_PLAN_CHANGE_WARNING } from "./assessment-service-plan-changes"
@@ -138,6 +142,7 @@ export interface AssessmentFormData extends AssessmentBackgroundFields {
   proposedSchedule: ScheduleRow[]
   abcData: AssessmentAbcInput[]
   providerFiles: AssessmentProviderFileInput[]
+  additionalFields: AssessmentAdditionalFields
   preferenceAssessment: AssessmentPreferenceRow[]
   // PDF
   pdfTexts: AssessmentPdfTexts
@@ -271,6 +276,7 @@ function applyAssessmentDraft(prev: AssessmentFormData, draft: AssessmentDraft):
     abcData: draft.abcData,
     providerFiles: draft.providerFiles,
     preferenceAssessment: [],
+    additionalFields: normalizeAdditionalFields(draft.additionalFields, true),
     pdfTexts: draft.pdfTexts,
     pdfFlags: draft.pdfFlags,
   }
@@ -349,6 +355,7 @@ const EMPTY_FORM: AssessmentFormData = {
   abcData: [],
   providerFiles: [],
   preferenceAssessment: [],
+  additionalFields: normalizeAdditionalFields(undefined),
   pdfTexts: buildDefaultPdfTexts(),
   pdfFlags: buildDefaultPdfFlags(),
 }
@@ -523,6 +530,7 @@ export function formDataFromAssessment(assessment: AssessmentDetail): Assessment
     providerFiles: assessment.providerFiles ?? [],
     documentsReviewed: assessment.documentsReviewed ?? [],
     preferenceAssessment: assessment.preferenceAssessment ?? [],
+    additionalFields: normalizeAdditionalFields(assessment.additionalFields),
     // Una narrativa persistida vacía (registros previos a los defaults del
     // backend) se rellena con su texto estándar: nunca se muestra vacía
     pdfTexts: Object.fromEntries(
@@ -567,11 +575,11 @@ export function validateAssessmentForm(
     if (formData.housingMemberRelationshipCatalogIds.length === 0) {
       newErrors.housingMemberRelationshipCatalogIds = "Select at least one household member relationship"
     }
-    if (!formData.housingInformation.trim()) newErrors.housingInformation = required
+    if (isRichTextEmpty(formData.housingInformation)) newErrors.housingInformation = required
   }
 
   if (sectionBlocksSave(flags, "showMedicalHistory")) {
-    if (!formData.medicalHistoryReasonForReferral.trim()) newErrors.medicalHistoryReasonForReferral = required
+    if (isRichTextEmpty(formData.medicalHistoryReasonForReferral)) newErrors.medicalHistoryReasonForReferral = required
     if (!formData.medicalHistoryTypeOfBirth) newErrors.medicalHistoryTypeOfBirth = "Select the type of birth"
   }
 
@@ -635,17 +643,17 @@ export function validateAssessmentForm(
   // Narrativas: parten con el texto estándar precargado, así que encendidas
   // no pueden quedar vacías (create y edit por igual)
   for (const { key, flagKey, label } of ASSESSMENT_PDF_GENERAL_NARRATIVES) {
-    if (sectionBlocksSave(flags, flagKey) && !formData.pdfTexts[key].trim()) {
+    if (sectionBlocksSave(flags, flagKey) && isRichTextEmpty(formData.pdfTexts[key])) {
       newErrors[key] = `${label} cannot be empty while included in the PDF`
     }
   }
   for (const group of ASSESSMENT_PDF_STRATEGY_GROUPS) {
-    if (sectionBlocksSave(flags, group.flagKey) && group.fields.every(({ key }) => !formData.pdfTexts[key].trim())) {
+    if (sectionBlocksSave(flags, group.flagKey) && group.fields.every(({ key }) => isRichTextEmpty(formData.pdfTexts[key]))) {
       newErrors[group.flagKey] = "Fill at least one strategy"
     }
   }
 
-  if (sectionBlocksSave(flags, "showMedicalNecessityStatement") && !formData.pdfTexts.medicalNecessity.trim()) {
+  if (sectionBlocksSave(flags, "showMedicalNecessityStatement") && isRichTextEmpty(formData.pdfTexts.medicalNecessity)) {
     newErrors.medicalNecessity = required
   }
 
@@ -674,6 +682,15 @@ export function validateAssessmentForm(
     }
   })
 
+  for (const section of ADDITIONAL_SECTIONS) {
+    for (const [index, field] of normalizeAdditionalFields(formData.additionalFields)[section].entries()) {
+      if (!field.title.trim() || field.title.length > 255) {
+        newErrors[`additional-${section}-${index}`] = "Enter a title of up to 255 characters"
+      } else if (isRichTextEmpty(field.content)) {
+        newErrors[`additional-${section}-${index}`] = "Enter content for this field"
+      }
+    }
+  }
   return newErrors
 }
 
@@ -758,7 +775,7 @@ export function useAssessmentForm({ assessmentId, assessmentType = "INITIAL_ASSE
   // estricto dejaría el select vacío
   const billingCodeOptions = useMemo(() => {
     const options = (companyBillingCodes ?? [])
-      .filter((b) => b.active !== false)
+      .filter((b) => b.active)
       .map((b) => ({ value: b.id, label: b.description ? `${b.code} — ${b.description}` : b.code }))
 
     const byId = new Map(options.map((o) => [o.value, o]))
@@ -826,6 +843,7 @@ export function useAssessmentForm({ assessmentId, assessmentType = "INITIAL_ASSE
     setReplacementSource(source)
     setFormData({
       ...formDataFromAssessment(source),
+      additionalFields: normalizeAdditionalFields(source.additionalFields, true),
       providerSignatureImage: null,
       clientCaregiverId: "",
       caregiverSignatureImage: null,
@@ -1001,6 +1019,12 @@ export function useAssessmentForm({ assessmentId, assessmentType = "INITIAL_ASSE
   )
 
   // ── PDF texts & section flags ──
+  const updateAdditionalFields = useCallback((section: AssessmentAdditionalSection, fields: AssessmentAdditionalField[]) => {
+    setFormData(prev => ({ ...prev, additionalFields: {
+      ...normalizeAdditionalFields(prev.additionalFields), [section]: fields.map((field, sortOrder) => ({ ...field, sortOrder })),
+    } }))
+  }, [])
+
   const updatePdfText = useCallback((key: AssessmentPdfTextKey, value: string) => {
     setFormData((prev) => ({ ...prev, pdfTexts: { ...prev.pdfTexts, [key]: value } }))
   }, [])
@@ -1211,6 +1235,7 @@ export function useAssessmentForm({ assessmentId, assessmentType = "INITIAL_ASSE
           ...(row.providerOnFileId ? { providerOnFileId: row.providerOnFileId } : {}),
           ...(isEditing && row.providerSource ? { providerSource: row.providerSource } : {}),
         })),
+      additionalFields: additionalFieldsPayload(normalizeAdditionalFields(formData.additionalFields)),
       preferenceAssessment: formData.preferenceAssessment
         .map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value.trim()]))) as AssessmentPreferenceRow[],
       // Un texto vacío viaja null: en create el backend aplica su texto
@@ -1368,6 +1393,7 @@ export function useAssessmentForm({ assessmentId, assessmentType = "INITIAL_ASSE
     addPreferenceAssessmentRow,
     removePreferenceAssessmentRow,
     updatePreferenceAssessmentRow,
+    updateAdditionalFields,
     updatePdfText,
     updatePdfFlag,
     // Submit
