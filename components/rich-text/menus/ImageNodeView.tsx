@@ -6,7 +6,7 @@ import { Link2, RotateCw } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { uploadProgress } from "../core/image-upload"
 import { imageGeometry, needsBox, normalizeAngle, snapAngle, widthAfterRotation } from "../core/image-geometry"
-import { clampWidth, type FigureImageAttrs } from "../extensions/figure-image"
+import { clampWidth, imageOffset, type FigureImageAttrs } from "../extensions/figure-image"
 
 type Handle = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw"
 
@@ -53,6 +53,7 @@ export function ImageNodeView({ node, updateAttributes, selected, editor }: Node
 
   const shown: FigureImageAttrs = { ...attrs, ...draft }
   const geometry = imageGeometry(shown)
+  const offset = imageOffset(shown)
   const boxed = needsBox(shown) && geometry.boxRatio !== null
   const editable = editor.isEditable
   const uploading = !!attrs.uploadId
@@ -176,7 +177,7 @@ export function ImageNodeView({ node, updateAttributes, selected, editor }: Node
       data-wrap={shown.wrap !== "none" ? shown.wrap : undefined}
       data-frame={shown.frame.length ? shown.frame.join(" ") : undefined}
       className="rte-figure"
-      style={{ width: `${shown.width}%` }}
+      style={{ width: `${shown.width}%`, ...(offset !== null ? { marginLeft: `${offset}%` } : {}) }}
       data-drag-handle
     >
       <div
