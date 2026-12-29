@@ -130,7 +130,7 @@ export function useLoginFlow({ company }: UseLoginFlowOptions) {
       switch (attempt.status) {
         case "otp_sent":
           setChallenge(attempt.challenge)
-          setFailedOtpAttempts(0)
+          setFailedOtpAttempts(Math.max(0, MAX_OTP_ATTEMPTS - (attempt.challenge.otpAttemptsLeft ?? MAX_OTP_ATTEMPTS)))
           setStep("otp")
           setError(null)
           return false
@@ -235,7 +235,7 @@ export function useLoginFlow({ company }: UseLoginFlowOptions) {
     ],
   )
 
-  /** Pide un código nuevo: reemplaza el challenge y devuelve los intentos a cero. */
+  /** Pide un código nuevo sin reiniciar los intentos fallidos. */
   const resendCode = useCallback(async () => {
     if (!challenge) {
       backToCredentials(SESSION_LOST_MESSAGE)
@@ -252,7 +252,9 @@ export function useLoginFlow({ company }: UseLoginFlowOptions) {
 
     if (attempt.status === "otp_sent") {
       setChallenge(attempt.challenge)
-      setFailedOtpAttempts(0)
+      if (attempt.challenge.otpAttemptsLeft != null) {
+        setFailedOtpAttempts(Math.max(0, MAX_OTP_ATTEMPTS - attempt.challenge.otpAttemptsLeft))
+      }
       setNotice("We sent you a new code.")
     } else {
       await applyAttempt(attempt)

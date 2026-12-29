@@ -84,8 +84,10 @@ export function OtpStep({
   const secondsToExpiry = secondsUntil(expiresAt, now)
   const isExpired = secondsToExpiry === 0
   const resendIn = Math.max(0, Math.ceil((resendAt - now) / 1000))
+  const resendLockedUntil = challenge.otpResendLockedUntil ? Date.parse(challenge.otpResendLockedUntil) : NaN
+  const resendLockedFor = Number.isNaN(resendLockedUntil) ? 0 : Math.max(0, Math.ceil((resendLockedUntil - now) / 1000))
   const outOfAttempts = attemptsLeft <= 0
-  // Cuando el código ya no sirve, el único camino es pedir otro
+  // Un código vencido no se puede validar; una cuenta bloqueada requiere un administrador.
   const isCodeDead = isExpired || outOfAttempts
 
   // Sin auto-envío al completar el código: el usuario confirma con el botón (o Enter)
@@ -99,15 +101,17 @@ export function OtpStep({
   )
 
   const handleResend = useCallback(() => {
-    if (resendIn > 0 || isSubmitting) return
+    if (resendIn > 0 || resendLockedFor > 0 || isSubmitting || outOfAttempts) return
     setCode("")
     onResend()
-  }, [isSubmitting, onResend, resendIn])
+  }, [isSubmitting, onResend, resendIn, resendLockedFor, outOfAttempts])
 
   const helperMessage = outOfAttempts
-    ? "You've used all the attempts for this code. Request a new one to continue."
+    ? "Your account is locked. Contact an administrator to reactivate it."
     : isExpired
-      ? "This code expired. Request a new one to continue."
+      ? resendLockedFor > 0
+        ? "This code expired. Wait for the resend lock to end before requesting another."
+        : "This code expired. Request a new one to continue."
       : attemptsLeft === 1
         ? "This is your last attempt with this code."
         : null
@@ -183,6 +187,12 @@ export function OtpStep({
           </div>
         )}
 
+        {resendLockedFor > 0 && !outOfAttempts && (
+          <p className="text-[13px] text-amber-700" role="status">
+            You have used all resend attempts. You can request another code in {formatCountdown(resendLockedFor)}.
+          </p>
+        )}
+
         {notice && !error && (
           <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 animate-in fade-in slide-in-from-top-1 duration-200">
             <p className="text-[13px] font-medium text-emerald-700">{notice}</p>
@@ -240,7 +250,7 @@ export function OtpStep({
           <button
             type="button"
             onClick={handleResend}
-            disabled={resendIn > 0 || isSubmitting}
+            disabled={resendIn > 0 || resendLockedFor > 0 || isSubmitting || outOfAttempts}
             className="text-[#2563EB] transition-colors duration-200 hover:text-[#1d4ed8] disabled:cursor-not-allowed disabled:text-[var(--color-login-text-muted)]"
           >
             {resendIn > 0 ? `Resend code in ${resendIn}s` : "Resend code"}
