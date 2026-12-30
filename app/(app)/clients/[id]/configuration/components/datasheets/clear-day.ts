@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { useAlert } from "@/lib/contexts/alert-context"
 import { deleteClientDataCollectionValue } from "@/lib/modules/client-service-plan/services/client-data-collection-values.service"
 import type { Appointment } from "@/lib/types/appointment.types"
+import { canChangeDataCollection } from "@/lib/modules/data-collection-access/access-window"
 import { saveErrorMessage, savedRecordForDate } from "./appointments-for-dates"
 import { parseLocalDate } from "./datasheet-utils"
 
@@ -35,7 +36,8 @@ export function useClearDay(params: {
       if (!canEdit || isBaselineDate(dateKey) || !canCollect(dateKey)) return false
       if (!savedRecordForDate(records, dateKey)) return false
       const appointment = appointmentsByDate.get(dateKey)
-      if (!appointment || appointment.blocked) return false
+      // A blocked appointment is only editable through an active Data Collection Access (SCRUM-309)
+      if (!canChangeDataCollection(appointment)) return false
       return !pendingDateKeys().includes(dateKey)
     },
     [canEdit, isBaselineDate, canCollect, records, appointmentsByDate, pendingDateKeys],

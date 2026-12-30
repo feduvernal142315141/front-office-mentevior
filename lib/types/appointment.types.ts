@@ -121,6 +121,8 @@ export interface ApiAppointmentItem {
   blocked?: boolean
   notCanEdit?: boolean
   cantEdit?: boolean
+  /** GET /appointment/by-client: expiry of an active Data Collection Access on a blocked appointment */
+  dataCollectionAccessUntil?: string | null
   supervision?: AppointmentSupervisionApiPayload
 }
 
@@ -227,6 +229,11 @@ export interface Appointment {
   blocked?: boolean
   notCanEdit?: boolean
   cantEdit?: boolean
+  /**
+   * Until when the current user may change Data Collection on this blocked appointment through a
+   * Data Collection Access (SCRUM-309). Null when it is not blocked or there is no active access.
+   */
+  dataCollectionAccessUntil?: string | null
   noteStatus?: import("./appointment-note.types").NoteStatus
 }
 

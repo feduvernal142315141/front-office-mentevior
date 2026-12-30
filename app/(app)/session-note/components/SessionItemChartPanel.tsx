@@ -33,6 +33,8 @@ interface SessionItemChartPanelProps {
   appointmentId: string | null
   activeItemId?: string
   onActiveItemChange?: (itemId: string) => void
+  /** Data Collection can't change (e.g. its access expired): "Save to Chart" is off */
+  saveDisabled?: boolean
 }
 
 export function SessionItemChartPanel({
@@ -42,6 +44,7 @@ export function SessionItemChartPanel({
   appointmentId,
   activeItemId,
   onActiveItemChange,
+  saveDisabled = false,
 }: SessionItemChartPanelProps) {
   const items = useMemo(() => orderItemsByType(category.items), [category.items])
   // Use external activeItemId if provided, otherwise internal
@@ -104,6 +107,7 @@ export function SessionItemChartPanel({
       appointmentDate={appointmentDate}
       appointmentId={appointmentId}
       compact={compact}
+      saveDisabled={saveDisabled}
     />
   )
 
@@ -269,6 +273,7 @@ function ItemChartView({
   appointmentDate,
   appointmentId,
   compact,
+  saveDisabled,
 }: {
   item: AppointmentNoteCategoryItem
   categoryConfig: DataCollectionConfig | null
@@ -277,6 +282,7 @@ function ItemChartView({
   appointmentDate: string | null
   appointmentId: string | null
   compact: boolean
+  saveDisabled: boolean
 }) {
   const itemId = item.id
   const parsedDateKey = useMemo(() => toSessionDateKey(appointmentDate), [appointmentDate])
@@ -348,7 +354,7 @@ function ItemChartView({
   }, [hasPendingChanges, saveState])
 
   const handleSave = useCallback(async () => {
-    if (!parsedDateKey || currentValue == null) return
+    if (!parsedDateKey || currentValue == null || saveDisabled) return
     setSaveState("saving")
     try {
       await upsertClientDataCollectionValue({
@@ -366,7 +372,7 @@ function ItemChartView({
       setSaveState("idle")
       toast.error("Failed to save value")
     }
-  }, [itemId, appointmentId, parsedDateKey, currentValue, currentEnvChange, sessionValues, chart])
+  }, [itemId, appointmentId, parsedDateKey, currentValue, currentEnvChange, sessionValues, chart, saveDisabled])
 
   return (
     <div className="space-y-3">
@@ -442,8 +448,9 @@ function ItemChartView({
             <button
               type="button"
               onClick={handleSave}
-              disabled={saveState === "saving"}
-              className="flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition-all active:scale-[0.97] disabled:opacity-80 bg-gradient-to-r from-[#037ECC] to-[#079CFB] shadow-[0_4px_14px_rgba(3,126,204,0.4)] hover:shadow-[0_6px_20px_rgba(3,126,204,0.5)] hover:brightness-110"
+              disabled={saveState === "saving" || saveDisabled}
+              title={saveDisabled ? "Data collection can no longer be changed on this note" : undefined}
+              className="flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition-all active:scale-[0.97] disabled:opacity-80 disabled:cursor-not-allowed bg-gradient-to-r from-[#037ECC] to-[#079CFB] shadow-[0_4px_14px_rgba(3,126,204,0.4)] hover:shadow-[0_6px_20px_rgba(3,126,204,0.5)] hover:brightness-110"
             >
               {saveState === "saving" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
               {saveState === "saving" ? "Saving..." : "Save to Chart"}

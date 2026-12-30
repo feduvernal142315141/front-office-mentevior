@@ -248,6 +248,7 @@ export async function getAppointmentNote97156(
     // Status
     noteStatus: parseNoteStatus(data),
     blocked: Boolean(data.blocked),
+    dataCollectionAccessUntil: typeof data.dataCollectionAccessUntil === "string" ? data.dataCollectionAccessUntil : null,
     notCanEdit: Boolean(data.notCanEdit),
     // Participants
     participants: Array.isArray(data.participants)

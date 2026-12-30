@@ -61,6 +61,8 @@ export enum PermissionModule {
   RAW_DATA = "raw_data",
   
   SIGNATURES_CAREGIVER = "signatures_caregiver",
+  /** Temporary Data Collection editing on locked notes (SCRUM-309) */
+  DATA_COLLECTION_ACCESS = "data_collection_access",
   
   SESSION_NOTE_CONFIGURATION = "session_note_configuration",
   CLINICAL_MONTHLY_CONFIGURATION = "clinical_monthly_configuration",

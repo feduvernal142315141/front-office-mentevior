@@ -53,6 +53,11 @@ export interface AppointmentNote97156 {
   useCheckmarkSignature: boolean
   // Status
   noteStatus: NoteStatus
+  /**
+   * Until when the current user may change this note's Data Collection although the note is
+   * closed or locked (an active Data Collection Access, SCRUM-309). Null without one.
+   */
+  dataCollectionAccessUntil: string | null
   blocked: boolean
   notCanEdit: boolean
   // Participants

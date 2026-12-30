@@ -18,7 +18,15 @@ import { useParticipantCatalog } from "@/lib/modules/appointment-notes/hooks/use
 import { use97156InterventionCatalog } from "@/lib/modules/appointment-notes/hooks/use-97156-intervention-catalog"
 import { useCaregiversByClient } from "@/lib/modules/caregivers/hooks/use-caregivers-by-client"
 import { getAppointmentById } from "@/lib/modules/schedules/services/appointments.service"
-import { itemsBeforeTreatment } from "@/lib/modules/appointment-notes/utils/treatment-gate"
+import { itemsBeforeTreatment, toSessionDateKey } from "@/lib/modules/appointment-notes/utils/treatment-gate"
+import { toast } from "sonner"
+import {
+  ACCESS_EXPIRED_MESSAGE,
+  isDataCollectionAccessActive,
+} from "@/lib/modules/data-collection-access/access-window"
+import { mergeUnsavedItems } from "@/lib/modules/data-collection-access/save-unlocked-data-collection"
+import { useUnlockedDataCollectionSave } from "@/lib/modules/data-collection-access/hooks/use-unlocked-save"
+import { useDataCollectionAccessExpiry } from "@/lib/modules/data-collection-access/hooks/use-access-expiry"
 import { validateNarrativeLength } from "@/lib/utils/narrative-length"
 import { CLIENT_PARTICIPANT_ID } from "./useSessionNoteForm"
 
@@ -148,14 +156,6 @@ export function useSessionNote97156Form({ appointmentId, clientId }: UseSessionN
 
   const [formData, setFormData] = useState<SessionNote97156FormData>(EMPTY_FORM)
 
-  useEffect(() => {
-    if (note) {
-      setFormData(noteToFormData(note))
-    } else {
-      setFormData(EMPTY_FORM)
-    }
-  }, [note])
-
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [itemErrors, setItemErrors] = useState<Set<string>>(new Set())
 
@@ -243,11 +243,53 @@ export function useSessionNote97156Form({ appointmentId, clientId }: UseSessionN
     [note],
   )
 
+  // Watches the access while the note is open; an expired one is never refetched so entries stay
+  const { now: accessNow, expired: accessExpiredWhileOpen } = useDataCollectionAccessExpiry(note?.dataCollectionAccessUntil)
+  // The access date a save was rejected for as expired (422 near or past the end)
+  const [rejectedAccessUntil, setRejectedAccessUntil] = useState<string | null>(null)
+  const accessRejected = !!note?.dataCollectionAccessUntil && rejectedAccessUntil === note.dataCollectionAccessUntil
+  const isDataCollectionAccessExpired = accessExpiredWhileOpen || accessRejected
+
+  // Closed or locked note opened by a Data Collection Access (SCRUM-309): only the changed items
+  // go through /client-data-collection; the note PUT would be rejected.
+  const {
+    save: saveUnlockedItems,
+    isSaving: isSavingUnlocked,
+    unsavedItemIds,
+    takeReloadBaseline,
+  } = useUnlockedDataCollectionSave({
+    note,
+    appointmentId,
+    categoryItems: formData.categoryItems,
+    lockedItemIds,
+    refetch,
+    onAccessExpired: setRejectedAccessUntil,
+  })
+
+  useEffect(() => {
+    if (!note) {
+      setFormData(EMPTY_FORM)
+      return
+    }
+    const fresh = noteToFormData(note)
+    // After a failed save, reloading the same note keeps what is still unsaved
+    const baseline = takeReloadBaseline(note)
+    setFormData((prev) =>
+      baseline && prev.noteId === note.id
+        ? { ...fresh, categoryItems: mergeUnsavedItems(baseline, note.categories, prev.categoryItems) }
+        : fresh,
+    )
+  }, [note, takeReloadBaseline])
+
   const handleSubmit = useCallback(async () => {
     if (!formData.noteId || !note) return null
 
     const status = note.noteStatus
-    if (status === "close" || status === "lock") return null
+    if (status === "close" || status === "lock") {
+      if (isDataCollectionAccessActive(note.dataCollectionAccessUntil) && !accessRejected) return saveUnlockedItems()
+      if (note.dataCollectionAccessUntil) toast.error(ACCESS_EXPIRED_MESSAGE)
+      return null
+    }
 
     // Validate required fields
     const newErrors: Record<string, string> = {}
@@ -372,7 +414,7 @@ export function useSessionNote97156Form({ appointmentId, clientId }: UseSessionN
     const id = await mutation.update(payload)
     if (id) void refetch()
     return id
-  }, [formData, note, lockedItemIds, mutation, refetch, participantCatalog, caregiverSignatureImage, caregiverSignatureChecked, useCheckmarkSignature, providerSignatureImage, clientCaregiverId])
+  }, [formData, note, lockedItemIds, saveUnlockedItems, accessRejected, mutation, refetch, participantCatalog, caregiverSignatureImage, caregiverSignatureChecked, useCheckmarkSignature, providerSignatureImage, clientCaregiverId])
 
   const categories: AppointmentNoteCategory[] = useMemo(() => note?.categories ?? [], [note])
   const recipient = note?.recipient ?? null
@@ -393,7 +435,7 @@ export function useSessionNote97156Form({ appointmentId, clientId }: UseSessionN
     note,
     isLoadingNote: noteLoading,
     noteError,
-    isSaving: mutation.isLoading,
+    isSaving: mutation.isLoading || isSavingUnlocked,
     isLoadingCatalogs,
     teachingMethodOptions,
     modalityOptions,
@@ -423,5 +465,8 @@ export function useSessionNote97156Form({ appointmentId, clientId }: UseSessionN
     noteStatus: note?.noteStatus ?? "read",
     noteId: note?.id ?? null,
     refetchNote: refetch,
+    accessNow,
+    isDataCollectionAccessExpired,
+    unsavedItemIds,
   }
 }

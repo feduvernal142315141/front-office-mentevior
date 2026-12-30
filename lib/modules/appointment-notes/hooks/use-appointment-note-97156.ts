@@ -8,7 +8,8 @@ interface UseAppointmentNote97156Return {
   note: AppointmentNote97156 | null
   isLoading: boolean
   error: Error | null
-  refetch: () => Promise<void>
+  /** `silent` keeps the current note on screen: no loading state, and a failed reload is ignored */
+  refetch: (options?: { silent?: boolean }) => Promise<void>
 }
 
 export function useAppointmentNote97156(appointmentId: string | null): UseAppointmentNote97156Return {
@@ -16,19 +17,21 @@ export function useAppointmentNote97156(appointmentId: string | null): UseAppoin
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<Error | null>(null)
 
-  const fetchNote = useCallback(async () => {
+  const fetchNote = useCallback(async (options?: { silent?: boolean }) => {
     if (!appointmentId) {
       setNote(null)
       return
     }
 
     try {
-      setIsLoading(true)
-      setError(null)
+      if (!options?.silent) {
+        setIsLoading(true)
+        setError(null)
+      }
       const data = await getAppointmentNote97156(appointmentId)
       setNote(data)
     } catch (err) {
-      setError(err instanceof Error ? err : new Error("Failed to fetch 97156 appointment note"))
+      if (!options?.silent) setError(err instanceof Error ? err : new Error("Failed to fetch 97156 appointment note"))
     } finally {
       setIsLoading(false)
     }

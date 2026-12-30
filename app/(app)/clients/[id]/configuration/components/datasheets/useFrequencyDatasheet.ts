@@ -25,6 +25,7 @@ import type { ClientServicePlanItemBaseline } from "@/lib/types/client-service-p
 import { isTreatmentDay } from "@/lib/modules/data-collection-chart/treatment"
 import type { UpdateBaselineValueEntry } from "@/lib/modules/client-service-plan/services/client-data-collection.service"
 import { earliestDate } from "./datasheet-utils"
+import { commitSavedDates } from "./save-days"
 
 // ─── Range mode types ────────────────────────────────────────────────────────
 
@@ -459,13 +460,15 @@ export function useFrequencyDatasheet(
     return false
   }, [entries, baselineDateKeys, originalDcEntries])
 
-  const commitDcValues = useCallback(() => {
+  const commitDcValues = useCallback((dateKeys?: string[]) => {
     const snap: WeekEntries = {}
     for (const [key, entry] of Object.entries(entries)) {
       if (baselineDateKeys.has(key)) continue
       snap[key] = { ...entry }
     }
-    setOriginalDcEntries(snap)
+    // With dates, only those were saved; the rest keeps looking unsaved
+    if (dateKeys) setOriginalDcEntries((previous) => commitSavedDates(previous, snap, dateKeys))
+    else setOriginalDcEntries(snap)
   }, [entries, baselineDateKeys])
 
   /** Restore DC entries to their original API values */

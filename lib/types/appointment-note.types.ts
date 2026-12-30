@@ -145,6 +145,11 @@ export interface AppointmentNote {
   caregiverSignatureChecked: boolean | null
   clientCaregiver: AppointmentNoteClientCaregiver | null
   noteStatus: NoteStatus
+  /**
+   * Until when the current user may change this note's Data Collection although the note is
+   * closed or locked (an active Data Collection Access, SCRUM-309). Null without one.
+   */
+  dataCollectionAccessUntil: string | null
   /** @deprecated Use noteStatus instead */
   blocked?: boolean
   /** @deprecated Use noteStatus instead */

@@ -7,6 +7,17 @@ import type {
   ClientDataCollectionByItemGroup,
 } from "@/lib/types/client-data-collection.types"
 
+/** A failed data collection write; keeps the HTTP status so callers can tell a 422 apart. */
+export class ClientDataCollectionRequestError extends Error {
+  readonly status: number | null
+
+  constructor(message: string, status: number | null) {
+    super(message)
+    this.name = "ClientDataCollectionRequestError"
+    this.status = status
+  }
+}
+
 /** Query string of a data collection request: an assessment's collections, or a date range */
 function collectionParams(range: { startDate?: string; endDate?: string; assessmentId?: string }): URLSearchParams {
   const params = new URLSearchParams()
@@ -84,7 +95,10 @@ export async function upsertClientDataCollectionValue(
   )
 
   if (!response || (response.status !== 200 && response.status !== 201 && response.status !== 204)) {
-    throw new Error(getApiErrorMessage(response?.data, "Failed to save data collection value"))
+    throw new ClientDataCollectionRequestError(
+      getApiErrorMessage(response?.data, "Failed to save data collection value"),
+      response?.status ?? null,
+    )
   }
 
   const data = response.data as unknown
@@ -106,7 +120,10 @@ export async function upsertClientDataCollectionValue(
 export async function deleteClientDataCollectionValue(recordId: string): Promise<void> {
   const response = await serviceDelete<unknown>(`/client-data-collection/${encodeURIComponent(recordId)}`)
   if (!response || (response.status !== 200 && response.status !== 204)) {
-    throw new Error(getApiErrorMessage(response?.data, "Failed to clear the day"))
+    throw new ClientDataCollectionRequestError(
+      getApiErrorMessage(response?.data, "Failed to clear the day"),
+      response?.status ?? null,
+    )
   }
 }
 

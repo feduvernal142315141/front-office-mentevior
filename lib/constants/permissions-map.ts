@@ -60,6 +60,9 @@ export const PERMISSION_IDS: Record<string, string> = {
   
   // Signatures Caregiver (simple module)
   "signatures_caregiver": "f5a6b7c8-d9e0-41f2-a3b4-c5d6e7f8a9b0",
+
+  // Data Collection Access (SCRUM-309, migration V105)
+  "data_collection_access": "e5e36be1-5dff-4244-af62-f24fe0265053",
   
   // Template Documents children (real permissions)
   "session_note_configuration": "b7c8d9e0-f1a2-43b4-c5d6-e7f8a9b0c1d2",

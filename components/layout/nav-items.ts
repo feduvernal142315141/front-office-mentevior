@@ -129,6 +129,10 @@ export const navItems: NavItem[] = [
       //   hasDeepChildren: true,
       // },
       {
+        label: "Data Collection Access",
+        href: "/my-company/data-collection-access",
+      },
+      {
         label: "Documents",
         href: "/my-company/documents",
         hasDeepChildren: true,

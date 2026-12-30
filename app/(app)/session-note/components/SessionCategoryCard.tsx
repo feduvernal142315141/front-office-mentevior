@@ -24,9 +24,17 @@ interface SessionCategoryCardProps {
   /** Items whose treatment hasn't started on the session date: nothing can be collected */
   lockedItemIds?: Set<string>
   disabled?: boolean
+  /** Values stay visible and selectable but can't change (an expired Data Collection Access) */
+  readOnly?: boolean
   activeItemId?: string
+  /** Items whose last save failed: they are only on screen */
+  unsavedItemIds?: Set<string>
+  /** Item by item saving: an emptied value deletes the record, so it has to look empty */
+  showEmptied?: boolean
   onItemFocus?: (itemId: string) => void
 }
+
+const READ_ONLY_INPUT = "read-only:bg-slate-50 read-only:text-slate-500 read-only:focus:ring-0"
 
 /** Categoría → grupos por Type → ítems. El Type se muestra una vez por grupo. */
 export function SessionCategoryCard({
@@ -37,7 +45,10 @@ export function SessionCategoryCard({
   itemErrors,
   lockedItemIds,
   disabled,
+  readOnly = false,
   activeItemId,
+  unsavedItemIds,
+  showEmptied = false,
   onItemFocus,
 }: SessionCategoryCardProps) {
   const groups = groupItemsByType(category.items)
@@ -73,7 +84,8 @@ export function SessionCategoryCard({
           <div className="divide-y divide-slate-100">
             {group.items.map((item) => {
               const edited = categoryItems[item.id]
-              const currentValue = edited?.value ?? item.value
+              const isUnsaved = unsavedItemIds?.has(item.id) ?? false
+              const currentValue = edited && (showEmptied || isUnsaved) ? edited.value : (edited?.value ?? item.value)
               const currentEnv = edited?.environmentalChange ?? item.environmentalChange ?? ""
               const hasError = itemErrors?.has(item.id)
               const isActive = activeItemId === item.id
@@ -88,6 +100,11 @@ export function SessionCategoryCard({
                   onClick={() => onItemFocus?.(item.id)}
                 >
                   <span className={cn("text-sm font-medium block", isActive ? "text-[#037ECC]" : "text-slate-700")}>{item.name}</span>
+                  {isUnsaved && (
+                    <span className="inline-flex rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[10px] font-semibold uppercase text-red-700">
+                      Not saved
+                    </span>
+                  )}
                   {isLocked && (
                     <p className="flex items-start gap-1.5 text-[11px] font-medium text-amber-700">
                       <Info className="mt-px h-3 w-3 shrink-0" />
@@ -102,6 +119,7 @@ export function SessionCategoryCard({
                         value={currentValue}
                         hasError={!!hasError}
                         disabled={!!disabled || isLocked}
+                        readOnly={readOnly}
                         onFocus={() => onItemFocus?.(item.id)}
                         onChange={(value) => onValueChange(item.id, value)}
                       />
@@ -114,15 +132,18 @@ export function SessionCategoryCard({
                           inputMode="numeric"
                           data-item-value={item.id}
                           disabled={disabled || isLocked}
+                          readOnly={readOnly}
                           value={currentValue ?? ""}
                           onFocus={() => onItemFocus?.(item.id)}
                           onChange={(e) => {
+                            if (readOnly) return
                             const raw = e.target.value.replace(/[^0-9.]/g, "")
                             onValueChange(item.id, raw === "" ? null : parseFloat(raw))
                           }}
                           placeholder="—"
                           className={cn(
                             "h-7 w-16 rounded-lg border bg-white text-center text-sm font-semibold tabular-nums text-slate-800 outline-none transition-all disabled:bg-slate-50 disabled:text-slate-400",
+                            READ_ONLY_INPUT,
                             hasError
                               ? "border-red-400 ring-1 ring-red-200 focus:border-red-500 focus:ring-2 focus:ring-red-200"
                               : "border-slate-200 focus:border-[#037ECC] focus:ring-2 focus:ring-[#037ECC]/15",
@@ -140,10 +161,14 @@ export function SessionCategoryCard({
                         type="text"
                         value={currentEnv}
                         disabled={disabled || isLocked}
+                        readOnly={readOnly}
                         onFocus={() => onItemFocus?.(item.id)}
-                        onChange={(e) => onEnvChangeChange(item.id, e.target.value)}
+                        onChange={(e) => { if (!readOnly) onEnvChangeChange(item.id, e.target.value) }}
                         placeholder="Environmental change..."
-                        className="h-7 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-[#037ECC] focus:ring-2 focus:ring-[#037ECC]/15 transition-all placeholder:text-slate-300 disabled:bg-slate-50 disabled:text-slate-400"
+                        className={cn(
+                          "h-7 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-[#037ECC] focus:ring-2 focus:ring-[#037ECC]/15 transition-all placeholder:text-slate-300 disabled:bg-slate-50 disabled:text-slate-400",
+                          READ_ONLY_INPUT,
+                        )}
                       />
                     </div>
                   </div>
@@ -173,6 +198,7 @@ function TimeSamplingValueInput({
   value,
   hasError,
   disabled,
+  readOnly,
   onFocus,
   onChange,
 }: {
@@ -181,6 +207,7 @@ function TimeSamplingValueInput({
   value: number | null
   hasError: boolean
   disabled: boolean
+  readOnly: boolean
   onFocus: () => void
   onChange: (value: number | null) => void
 }) {
@@ -206,15 +233,18 @@ function TimeSamplingValueInput({
           inputMode="numeric"
           data-item-value={item.id}
           disabled={disabled}
+          readOnly={readOnly}
           value={value ?? ""}
           onFocus={onFocus}
           onChange={(e) => {
+            if (readOnly) return
             const raw = e.target.value.replace(/[^0-9]/g, "")
             onChange(raw === "" ? null : Math.min(Number(raw), intervals))
           }}
           placeholder="—"
           className={cn(
             "h-7 w-12 rounded-lg border bg-white text-center text-sm font-semibold tabular-nums text-slate-800 outline-none transition-all disabled:bg-slate-50 disabled:text-slate-400",
+            READ_ONLY_INPUT,
             hasError
               ? "border-red-400 ring-1 ring-red-200 focus:border-red-500 focus:ring-2 focus:ring-red-200"
               : "border-slate-200 focus:border-[#037ECC] focus:ring-2 focus:ring-[#037ECC]/15",

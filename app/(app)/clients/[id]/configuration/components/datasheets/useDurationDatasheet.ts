@@ -12,6 +12,7 @@ import {
 import { getDateKey, parseLocalDate, earliestDate } from "./datasheet-utils"
 import { dateKeyWithin, mergeSavedEntries, mergeSavedSnapshot } from "./merge-saved-records"
 import { isTreatmentDay } from "@/lib/modules/data-collection-chart/treatment"
+import { commitSavedDates } from "./save-days"
 
 export type RangeMode = "week" | "month" | "custom"
 
@@ -247,12 +248,14 @@ export function useDurationDatasheet(
     setOriginalBaselineEntries(snapshot)
   }, [entries, baselineDateKeys])
 
-  const commitDcValues = useCallback(() => {
+  const commitDcValues = useCallback((dateKeys?: string[]) => {
     const snapshot: DurationWeekEntries = {}
     for (const [key, entry] of Object.entries(entries)) {
       if (!baselineDateKeys.has(key)) snapshot[key] = { ...entry, recordings: [...entry.recordings] }
     }
-    setOriginalDcEntries(snapshot)
+    // With dates, only those were saved; the rest keeps looking unsaved
+    if (dateKeys) setOriginalDcEntries((previous) => commitSavedDates(previous, snapshot, dateKeys))
+    else setOriginalDcEntries(snapshot)
   }, [entries, baselineDateKeys])
 
   const resetBaseline = useCallback(() => {

@@ -16,7 +16,7 @@ import { upsertClientDataCollectionValue } from "@/lib/modules/client-service-pl
 import { useFrequencyDatasheet } from "./useFrequencyDatasheet"
 import { getDateKey, parseLocalDate } from "./frequency-datasheet.types"
 import {
-  DatasheetGridFrame, DatasheetHeader, RowLabel, NoteButton, SaveBar, AnimatePresence,
+  DatasheetGridFrame, DatasheetHeader, RowLabel, NoteButton, SaveBar, AnimatePresence, NotSavedBadge,
   TreatmentNotStartedNotice, PreTreatmentDataNotice,
   ProviderInitialsRow,
 } from "./shared-datasheet-components"
@@ -34,10 +34,16 @@ import {
   savedAppointmentsByDate,
 } from "./appointments-for-dates"
 import { toast } from "sonner"
+import { saveDays } from "./save-days"
+import { AccessExpiryNotice } from "./AccessExpiryNotice"
+import { useUnsavedDays } from "./use-unsaved-days"
+import { unsavedDaysNotice } from "./unsaved-days-notice"
+import { UnsavedDataNotice } from "@/components/custom/UnsavedDataNotice"
 import { useClearDay } from "./clear-day"
 import { editedBaselineValues, liveFromCounts } from "@/lib/modules/data-collection-chart/inputs"
 import { useModulePermissions } from "@/lib/hooks/use-module-permissions"
 import { PermissionModule } from "@/lib/utils/permissions-new"
+import { canChangeDataCollection } from "@/lib/modules/data-collection-access/access-window"
 
 interface FrequencyDatasheetProps {
   clientId: string
@@ -181,6 +187,7 @@ export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcC
 
   // --- DC values save ---
   const [dcSaveState, setDcSaveState] = useState<"idle" | "saving" | "success">("idle")
+  const { unsavedDays, markUnsaved } = useUnsavedDays(activeItem.id, ds.getChangedDcDateKeys)
   const handleSaveDcValues = useCallback(async () => {
     const changedKeys = ds.getChangedDcDateKeys()
     if (changedKeys.length === 0) return
@@ -195,7 +202,7 @@ export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcC
       const { linked, withoutAppointment } = resolveSaveAppointments(changedKeys, (dateKey) =>
         appointmentIdForDate(dateKey, appointmentsByDate, { id: appointmentId, date: appointmentDate }, savedByDate),
       )
-      const promises = linked.map(({ dateKey, appointmentId: resolvedAppointmentId }) => {
+      const { saved, failed, error } = await saveDays(linked, ({ dateKey, appointmentId: resolvedAppointmentId }) => {
         const entry = ds.getEntry(dateKey)
         return upsertClientDataCollectionValue({
           clientServicePlanCategoryItemId: activeItem.id,
@@ -205,13 +212,18 @@ export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcC
           environmentalChange: entry.environmentalNote.trim() || null,
         })
       })
-      await Promise.all(promises)
-      if (withoutAppointment.length > 0) {
-        // Days without a session are not sent: they stay pending in the grid; the rest is reloaded
-        toast.warning(missingAppointmentMessage(withoutAppointment))
-        seededDcRef.current = null
-        await dcValues.refetch()
-        if (linked.length > 0) await onItemsReload?.()
+      if (failed.length > 0 || withoutAppointment.length > 0) {
+        // What was saved is committed; failed days and days without a session stay pending
+        ds.commitDcValues(saved)
+        markUnsaved(failed)
+        if (failed.length > 0) toast.error(saveErrorMessage(error, "Failed to save the data collection"))
+        if (withoutAppointment.length > 0) toast.warning(missingAppointmentMessage(withoutAppointment))
+        // A failed reload must not drop the records already on screen
+        await Promise.all([
+          dcValues.refetch({ keepOnError: true }),
+          clientAppointments.refetch({ keepOnError: true }),
+        ])
+        if (saved.length > 0) await onItemsReload?.()
         setDcSaveState("idle")
         return
       }
@@ -226,7 +238,16 @@ export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcC
       toast.error(saveErrorMessage(err, "Failed to save the data collection"))
       setDcSaveState("idle")
     }
-  }, [clientId, ds, clientAppointments.appointmentsByDate, activeItem.id, dcValues, onItemsReload, appointmentId, appointmentDate])
+  }, [clientId, ds, clientAppointments.appointmentsByDate, clientAppointments.refetch, activeItem.id, dcValues, onItemsReload, appointmentId, appointmentDate, markUnsaved])
+
+  const unsavedNotice = unsavedDaysNotice({
+    unsavedDays,
+    isBaselineDate: ds.isBaselineDate,
+    appointments: clientAppointments.appointments,
+    appointmentsByDate: clientAppointments.appointmentsByDate,
+    records: dcValues.records,
+    opened: { id: appointmentId, date: appointmentDate },
+  })
 
   // Chart: what the grid shows right now, including unsaved edits
   const chartLive = useMemo(
@@ -289,6 +310,14 @@ export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcC
       }) && <TreatmentNotStartedNotice />}
       {displayDays.some((day) => preTreatment.dateKeys.has(getDateKey(day))) && <PreTreatmentDataNotice />}
 
+      {unsavedDays.size > 0 && (
+        <UnsavedDataNotice
+          message={unsavedNotice.message}
+          onRetry={handleSaveDcValues}
+          retryDisabled={dcSaveState === "saving" || unsavedNotice.accessLost}
+        />
+      )}
+      <AccessExpiryNotice appointments={clientAppointments.appointments} />
       <DatasheetGridFrame maxHeightClass="max-h-[min(35vh,300px)]">
           <div className={ds.rangeMode === "month" ? "min-w-350" : "min-w-270"}>
             {/* Column Headers — sticky on vertical scroll */}
@@ -334,7 +363,8 @@ export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcC
                         {format(day, "MMM")}
                       </span>
                     </div>
-                    {!isBaseline && canCollect(key) && clientAppointments.appointmentsByDate.get(key)?.blocked === false && (
+                    {unsavedDays.has(key) && <NotSavedBadge />}
+                    {!isBaseline && canCollect(key) && canChangeDataCollection(clientAppointments.appointmentsByDate.get(key)) && (
                       <div className="flex items-center gap-0.5" title="Editable">
                         <CalendarCheck2 className="h-3 w-3 text-emerald-700" />
                       </div>
@@ -354,7 +384,7 @@ export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcC
                 const today = ds.isToday(day)
                 const isBaseline = ds.isBaselineDate(key)
                 const appointment = clientAppointments.appointmentsByDate.get(key)
-                const isEditable = canEdit && (isBaseline || (appointment != null && !(appointment.blocked ?? false) && canCollect(key)))
+                const isEditable = canEdit && (isBaseline || (canChangeDataCollection(appointment) && canCollect(key)))
                 return (
                   <div key={key} className={cn(
                     "flex items-center justify-center px-2 py-3",
@@ -410,7 +440,7 @@ export function FrequencyDatasheet({ clientId, activeItem, categoryTypeName, dcC
                 const today = ds.isToday(day)
                 const isBaseline = ds.isBaselineDate(key)
                 const appointment = clientAppointments.appointmentsByDate.get(key)
-                const isEditable = canEdit && (isBaseline || (appointment != null && !(appointment.blocked ?? false) && canCollect(key)))
+                const isEditable = canEdit && (isBaseline || (canChangeDataCollection(appointment) && canCollect(key)))
                 return (
                   <div key={key} className={cn("flex items-center justify-center px-2 py-3", isBaseline && "bg-red-50/60", today && !isBaseline && "bg-[#037ECC]/3")}>
                     <NoteButton value={entry.environmentalNote} onChange={(v) => ds.setNote(key, v)} dateLabel={format(day, "MMM dd")} disabled={!isEditable} />

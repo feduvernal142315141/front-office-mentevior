@@ -14,6 +14,7 @@ import { FloatingSelect } from "@/components/custom/FloatingSelect"
 import { PremiumSwitch } from "@/components/custom/PremiumSwitch"
 import { MultiSelectWithSearch } from "@/components/custom/MultiSelectWithSearch"
 import { FormBottomBar } from "@/components/custom/FormBottomBar"
+import { UnsavedDataNotice } from "@/components/custom/UnsavedDataNotice"
 import type { RecommendationCatalogItem } from "@/lib/types/client-service-plan.types"
 import type { NoteStatus } from "@/lib/types/appointment-note.types"
 import { deriveNoteStatusInfo } from "../hooks/useNoteStatus"
@@ -71,6 +72,14 @@ interface SessionNoteFormProps {
   caregiversClientId?: string | null
   caregiversLoading?: boolean
   noteStatus?: NoteStatus
+  /** Active Data Collection Access on a closed or locked note (SCRUM-309) */
+  dataCollectionAccessUntil?: string | null
+  /** Items whose last save failed */
+  unsavedItemIds?: Set<string>
+  /** Clock of useDataCollectionAccessExpiry, so the access is judged at the same instant */
+  accessNow?: Date
+  /** The access ended while the note was open: Data Collection turns read only */
+  dataCollectionAccessExpired?: boolean
   appointmentId?: string | null
 }
 
@@ -107,13 +116,19 @@ export function SessionNoteForm({
   caregiversClientId,
   caregiversLoading,
   noteStatus = "read",
+  dataCollectionAccessUntil = null,
+  accessNow,
+  dataCollectionAccessExpired = false,
+  unsavedItemIds,
   appointmentId,
 }: SessionNoteFormProps) {
   const { edit } = usePermission()
   const canEditSessionNote = edit(PermissionModule.SESSION_NOTE)
-  const statusInfo = deriveNoteStatusInfo(noteStatus, false)
+  const statusInfo = deriveNoteStatusInfo(noteStatus, false, dataCollectionAccessUntil, accessNow, dataCollectionAccessExpired)
   const formDisabled = !statusInfo.isFormEditable
   const dataCollectionDisabled = !statusInfo.isDataCollectionEditable
+  // Expired access: what was typed stays visible and selectable, but cannot change
+  const dataCollectionReadOnly = statusInfo.isDataCollectionAccessExpired
   const saveDisabled = !statusInfo.canSave || !canEditSessionNote
 
   const categoriesWithItems = categories.filter((c) => c.items.length > 0)
@@ -321,7 +336,10 @@ export function SessionNoteForm({
                       onEnvChangeChange={updateItemEnvironmentalChange}
                       itemErrors={itemErrors}
                       lockedItemIds={lockedItemIds}
-                      disabled={dataCollectionDisabled}
+                      disabled={dataCollectionDisabled && !dataCollectionReadOnly}
+                      readOnly={dataCollectionReadOnly}
+                      unsavedItemIds={unsavedItemIds}
+                      showEmptied={statusInfo.isDataCollectionUnlocked || statusInfo.isDataCollectionAccessExpired}
                       activeItemId={activeChartItems[category.id]}
                       onItemFocus={(itemId) => handleItemFocus(category.id, itemId)}
                     />
@@ -330,6 +348,7 @@ export function SessionNoteForm({
                       categoryItems={formData.categoryItems}
                       appointmentDate={serviceDetails?.date ?? null}
                       appointmentId={appointmentId ?? null}
+                      saveDisabled={dataCollectionDisabled}
                       activeItemId={activeChartItems[category.id]}
                       onActiveItemChange={(itemId) => handleItemFocus(category.id, itemId)}
                     />
@@ -412,7 +431,19 @@ export function SessionNoteForm({
         notCanEdit={formDisabled}
       />
 
-      <FormBottomBar isSubmitting={isSaving} onCancel={() => window.history.back()} submitText={noteStatus === "read" ? "Save Data Collection" : "Save Session Note"} disabled={saveDisabled} />
+      {!!unsavedItemIds?.size && (
+        <UnsavedDataNotice
+          message={`${unsavedItemIds.size} data collection ${unsavedItemIds.size === 1 ? "item was" : "items were"} not saved. ${
+            saveDisabled
+              ? "Your entries are still here, but they cannot be saved without an active Data Collection access."
+              : "Your entries are still here. Retry to save only what is pending."
+          }`}
+          retryType="submit"
+          retryDisabled={isSaving || saveDisabled}
+        />
+      )}
+
+      <FormBottomBar isSubmitting={isSaving} onCancel={() => window.history.back()} submitText={noteStatus === "read" || statusInfo.isDataCollectionUnlocked ? "Save Data Collection" : "Save Session Note"} disabled={saveDisabled} />
     </div>
   )
 }

@@ -1,6 +1,6 @@
 "use client"
 
-import { Building2, Shield, UserCircle, MapPin, CreditCard, Award, Stethoscope, FileText, FileSignature, FolderHeart, FileCheck, UserPlus, HeartPulse, CalendarCheck, Users } from "lucide-react"
+import { Building2, Shield, UserCircle, MapPin, CreditCard, Award, Stethoscope, FileText, FileSignature, FolderHeart, FileCheck, UserPlus, HeartPulse, CalendarCheck, Users, LockOpen } from "lucide-react"
 import Link from "next/link"
 import { useCanViewModule } from "@/lib/hooks/use-filtered-nav-items"
 import { isHiddenNavRoute } from "@/lib/constants/hidden-modules"
@@ -12,6 +12,7 @@ export default function MyCompanyPage() {
   const canViewAccountProfile = useCanViewModule("/my-company/account-profile")
   const canViewAddress = useCanViewModule("/my-company/address")
   const canViewCredentials = useCanViewModule("/my-company/credentials")
+  const canViewDataCollectionAccess = useCanViewModule("/my-company/data-collection-access")
   const canViewPhysicians = useCanViewModule("/my-company/physicians")
   const canViewServicePlans = useCanViewModule("/my-company/service-plans")
   const canViewServices = useCanViewModule("/my-company/services")
@@ -54,6 +55,14 @@ export default function MyCompanyPage() {
       href: "/my-company/credentials",
       icon: Award,
       canView: canViewCredentials,
+      hasDeepChildren: false,
+    },
+    {
+      title: "Data Collection Access",
+      description: "Temporarily unlock data collection on locked session notes",
+      href: "/my-company/data-collection-access",
+      icon: LockOpen,
+      canView: canViewDataCollectionAccess,
       hasDeepChildren: false,
     },
     {
@@ -147,6 +156,7 @@ export default function MyCompanyPage() {
     canViewAccountProfile, 
     canViewAddress, 
     canViewCredentials, 
+    canViewDataCollectionAccess,
     canViewPhysicians, 
     canViewServicePlans,
     canViewServices,

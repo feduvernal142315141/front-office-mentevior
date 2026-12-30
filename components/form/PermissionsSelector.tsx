@@ -97,6 +97,7 @@ const MY_COMPANY_MODULES = visibleRows([
   { key: PermissionModule.SERVICE_PLANS, label: "Service Plans" },
   { key: PermissionModule.MONTHLY_REPORT, label: "Monthly Report" },
   { key: PermissionModule.SIGNATURES_CAREGIVER, label: "Signatures Caregiver" },
+  { key: PermissionModule.DATA_COLLECTION_ACCESS, label: "Data Collection Access" },
   { key: PermissionModule.AGREEMENTS, label: "Agreements" },
   { key: PermissionModule.APPLICANTS, label: "Applicants" },
 ])
@@ -140,8 +141,12 @@ const EDIT_ONLY_MODULES = new Set<string>([
   PermissionModule.SUPERVISION_CONFIG,
 ])
 
+/** Data Collection Access: read the list, grant (Create) and revoke (Edit); nothing is deleted. */
+const READ_CREATE_EDIT = PermissionAction.READ | PermissionAction.CREATE | PermissionAction.EDIT
+
 function allowedActionsMask(module: string): number {
   if (EDIT_ONLY_MODULES.has(module)) return PermissionAction.EDIT
+  if (module === PermissionModule.DATA_COLLECTION_ACCESS) return READ_CREATE_EDIT
   if (module === PermissionModule.MONTHLY_SUPERVISIONS) return PermissionAction.ALL_WITH_SIGN
   return PermissionAction.ALL
 }

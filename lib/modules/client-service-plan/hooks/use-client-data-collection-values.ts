@@ -33,7 +33,8 @@ interface UseClientDataCollectionValuesResult {
   /** Save a single value (upsert). Refreshes records on success. */
   saveValue: (dto: UpsertClientDataCollectionDto) => Promise<void>
   isSaving: boolean
-  refetch: () => Promise<void>
+  /** `keepOnError` leaves the loaded records as they are when the reload fails */
+  refetch: (options?: { keepOnError?: boolean }) => Promise<void>
 }
 
 export function useClientDataCollectionValues(
@@ -48,7 +49,7 @@ export function useClientDataCollectionValues(
   const [error, setError] = useState<string | null>(null)
   const [loadedRange, setLoadedRange] = useState<{ startDate: string; endDate: string } | null>(null)
 
-  const fetch = useCallback(async () => {
+  const fetch = useCallback(async (options?: { keepOnError?: boolean }) => {
     if (!hasQuery) {
       setRecords([])
       setLoadedRange(null)
@@ -69,6 +70,7 @@ export function useClientDataCollectionValues(
       setRecords(data)
       setLoadedRange(assessmentId ? null : { startDate, endDate })
     } catch (err) {
+      if (options?.keepOnError) return
       setError(err instanceof Error ? err.message : "Failed to load data collection values")
       setRecords([])
       setLoadedRange(null)

@@ -44,6 +44,7 @@ const SEGMENT_LABEL_MAP: Record<string, string> = {
   "billed-claims": "Batch Claims",
   "denied-batch-claims": "Denied Batch Claim",
   "credentials": "Credentials",
+  "data-collection-access": "Data Collection Access",
   "events": "Schedules",
   "physicians": "Referring Physicians",
   "service-plans": "Service Plan",

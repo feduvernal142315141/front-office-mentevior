@@ -256,6 +256,7 @@ export async function getAppointmentNote(
     clientCaregiver: parseClientCaregiver(data.clientCaregiver),
     noteStatus: parseNoteStatus(data),
     blocked: Boolean(data.blocked),
+    dataCollectionAccessUntil: typeof data.dataCollectionAccessUntil === "string" ? data.dataCollectionAccessUntil : null,
     notCanEdit: Boolean(data.notCanEdit),
   }
 }

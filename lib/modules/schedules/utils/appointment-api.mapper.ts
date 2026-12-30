@@ -243,6 +243,7 @@ export function fromApiAppointment(api: ApiAppointmentItem): Appointment {
     blocked: Boolean(api.blocked),
     notCanEdit: Boolean(api.notCanEdit),
     cantEdit: api.cantEdit !== false,
+    dataCollectionAccessUntil: api.dataCollectionAccessUntil ?? null,
     noteStatus: (() => {
       const raw = String((api as unknown as Record<string, unknown>).noteStatus ?? "").toLowerCase()
       if (raw === "active" || raw === "close" || raw === "lock" || raw === "read") return raw

@@ -419,6 +419,15 @@ export function RowLabel({ icon, title, badge, badgeColor }: { icon: React.React
   )
 }
 
+/** Marks a day whose last save failed: what it shows is only on screen */
+export function NotSavedBadge() {
+  return (
+    <span className="rounded-full border border-red-200 bg-red-50 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-red-700">
+      Not saved
+    </span>
+  )
+}
+
 export function SaveBar({ label, sublabel, saveLabel, saveState, onSave, onDiscard, accentColor }: {
   label: string; sublabel: string; saveLabel: string; saveState: "idle" | "saving" | "success"; onSave: () => void; onDiscard: () => void; accentColor?: "amber" | "emerald"
 }) {

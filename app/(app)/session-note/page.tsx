@@ -14,6 +14,7 @@ import { usePermission } from "@/lib/hooks/use-permission"
 import { PermissionModule } from "@/lib/utils/permissions-new"
 import { useAlert } from "@/lib/contexts/alert-context"
 import type { AppointmentNote } from "@/lib/types/appointment-note.types"
+import { useCompanyTimeZone } from "@/lib/modules/data-collection-access/hooks/use-company-time-zone"
 import { deriveNoteStatusInfo } from "./hooks/useNoteStatus"
 import { SessionNoteForm } from "./components/SessionNoteForm"
 import { SessionNote97155Form } from "./components/SessionNote97155Form"
@@ -119,18 +120,22 @@ function SessionNote97153FormView({ appointmentId, clientId, billingCode }: { ap
     noteStatus,
     noteId,
     refetchNote,
+    accessNow,
+    isDataCollectionAccessExpired,
+    unsavedItemIds,
   } = useSessionNoteForm({ appointmentId, clientId })
 
-  const statusInfo = deriveNoteStatusInfo(noteStatus, canAdminAction)
+  const companyTimeZone = useCompanyTimeZone()
+  const statusInfo = deriveNoteStatusInfo(noteStatus, canAdminAction, note?.dataCollectionAccessUntil, accessNow, isDataCollectionAccessExpired, companyTimeZone)
   const { isChangingStatus, onStatusChange } = useNoteStatusHandler(appointmentId, note, refetchNote)
 
   const handleSaveAndRedirect = useCallback(async () => {
     const result = await handleSubmit()
     if (result) {
-      toast.success("Session note saved")
+      toast.success(statusInfo.isDataCollectionUnlocked ? "Data collection saved" : "Session note saved")
       router.push("/session-note")
     }
-  }, [handleSubmit, router])
+  }, [handleSubmit, router, statusInfo.isDataCollectionUnlocked])
 
   return (
     <FormViewShell
@@ -176,6 +181,10 @@ function SessionNote97153FormView({ appointmentId, clientId, billingCode }: { ap
           caregiversClientId={resolvedClientId}
           caregiversLoading={caregiversLoading}
           noteStatus={noteStatus}
+          dataCollectionAccessUntil={note?.dataCollectionAccessUntil ?? null}
+          accessNow={accessNow}
+          dataCollectionAccessExpired={isDataCollectionAccessExpired}
+          unsavedItemIds={unsavedItemIds}
           appointmentId={appointmentId}
         />
       </form>
@@ -333,18 +342,22 @@ function SessionNote97156FormView({ appointmentId, clientId, billingCode }: { ap
     note,
     noteStatus,
     refetchNote,
+    accessNow,
+    isDataCollectionAccessExpired,
+    unsavedItemIds,
   } = useSessionNote97156Form({ appointmentId, clientId })
 
-  const statusInfo = deriveNoteStatusInfo(noteStatus, canAdminAction)
+  const companyTimeZone = useCompanyTimeZone()
+  const statusInfo = deriveNoteStatusInfo(noteStatus, canAdminAction, note?.dataCollectionAccessUntil, accessNow, isDataCollectionAccessExpired, companyTimeZone)
   const { isChangingStatus, onStatusChange } = useNoteStatusHandler(appointmentId, note, refetchNote)
 
   const handleSaveAndRedirect = useCallback(async () => {
     const result = await handleSubmit()
     if (result) {
-      toast.success("Session note saved")
+      toast.success(statusInfo.isDataCollectionUnlocked ? "Data collection saved" : "Session note saved")
       router.push("/session-note")
     }
-  }, [handleSubmit, router])
+  }, [handleSubmit, router, statusInfo.isDataCollectionUnlocked])
 
   return (
     <FormViewShell
@@ -389,6 +402,10 @@ function SessionNote97156FormView({ appointmentId, clientId, billingCode }: { ap
           caregiversClientId={resolvedClientId}
           caregiversLoading={caregiversLoading}
           noteStatus={noteStatus}
+          dataCollectionAccessUntil={note?.dataCollectionAccessUntil ?? null}
+          accessNow={accessNow}
+          dataCollectionAccessExpired={isDataCollectionAccessExpired}
+          unsavedItemIds={unsavedItemIds}
           appointmentId={appointmentId}
         />
       </form>
