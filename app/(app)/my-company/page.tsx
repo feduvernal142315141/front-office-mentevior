@@ -1,6 +1,6 @@
 "use client"
 
-import { Building2, Shield, UserCircle, MapPin, CreditCard, Award, Stethoscope, FileText, FileSignature, FolderHeart, FileCheck, UserPlus, HeartPulse, CalendarCheck, Users, LockOpen } from "lucide-react"
+import { Building2, Shield, UserCircle, MapPin, CreditCard, Award, Stethoscope, FileText, FileSignature, FolderHeart, FileCheck, UserPlus, HeartPulse, CalendarCheck, Users, LockOpen, Contact } from "lucide-react"
 import Link from "next/link"
 import { useCanViewModule } from "@/lib/hooks/use-filtered-nav-items"
 import { isHiddenNavRoute } from "@/lib/constants/hidden-modules"
@@ -14,6 +14,7 @@ export default function MyCompanyPage() {
   const canViewCredentials = useCanViewModule("/my-company/credentials")
   const canViewDataCollectionAccess = useCanViewModule("/my-company/data-collection-access")
   const canViewPhysicians = useCanViewModule("/my-company/physicians")
+  const canViewProvidersOnFile = useCanViewModule("/my-company/providers-on-file")
   const canViewServicePlans = useCanViewModule("/my-company/service-plans")
   const canViewServices = useCanViewModule("/my-company/services")
   const canViewAppointments = useCanViewModule("/my-company/session")
@@ -71,6 +72,14 @@ export default function MyCompanyPage() {
       href: "/my-company/physicians",
       icon: Stethoscope,
       canView: canViewPhysicians,
+      hasDeepChildren: false,
+    },
+    {
+      title: "Providers on File",
+      description: "Manage other providers involved with your clients",
+      href: "/my-company/providers-on-file",
+      icon: Contact,
+      canView: canViewProvidersOnFile,
       hasDeepChildren: false,
     },
     {
@@ -158,6 +167,7 @@ export default function MyCompanyPage() {
     canViewCredentials, 
     canViewDataCollectionAccess,
     canViewPhysicians, 
+    canViewProvidersOnFile,
     canViewServicePlans,
     canViewServices,
     canViewAppointments,

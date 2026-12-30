@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
   getAuditLogsByEntityId,
   getAuditLogsByEntityName,
@@ -39,16 +39,26 @@ export function useAuditLogs({
   const [isLoading, setIsLoading] = useState(false)
   const [isLoadingMore, setIsLoadingMore] = useState(false)
   const [error, setError] = useState<Error | null>(null)
+  const requestVersion = useRef(0)
+  const loadingFirstPage = useRef(false)
+  const loadingMore = useRef(false)
 
   const loadFirstPage = useCallback(async () => {
+    const version = ++requestVersion.current
+    loadingMore.current = false
+    setIsLoadingMore(false)
     const hasTarget = Boolean(entityId || entityName)
 
     if (!hasTarget || !enabled) {
+      loadingFirstPage.current = false
       setLogs([])
       setCursor({ hasNext: false, nextCursorCreatedAt: null, nextCursorId: null })
+      setIsLoading(false)
+      setError(null)
       return
     }
 
+    loadingFirstPage.current = true
     setIsLoading(true)
     setError(null)
 
@@ -58,6 +68,7 @@ export function useAuditLogs({
         ? await getAuditLogsByEntityName(entityName, query)
         : await getAuditLogsByEntityId(entityId as string, query)
 
+      if (version !== requestVersion.current) return
       setLogs(result.entities)
       setCursor({
         hasNext: result.hasNext,
@@ -65,11 +76,15 @@ export function useAuditLogs({
         nextCursorId: result.nextCursorId,
       })
     } catch (err) {
+      if (version !== requestVersion.current) return
       setError(err instanceof Error ? err : new Error("Failed to fetch audit logs"))
       setLogs([])
       setCursor({ hasNext: false, nextCursorCreatedAt: null, nextCursorId: null })
     } finally {
-      setIsLoading(false)
+      if (version === requestVersion.current) {
+        loadingFirstPage.current = false
+        setIsLoading(false)
+      }
     }
   }, [enabled, entityId, entityName, filters, orders, pageSize])
 
@@ -80,11 +95,14 @@ export function useAuditLogs({
       !cursor.hasNext ||
       !cursor.nextCursorCreatedAt ||
       !cursor.nextCursorId ||
-      isLoadingMore
+      loadingFirstPage.current ||
+      loadingMore.current
     ) {
       return
     }
 
+    const version = requestVersion.current
+    loadingMore.current = true
     setIsLoadingMore(true)
     setError(null)
 
@@ -100,6 +118,7 @@ export function useAuditLogs({
         ? await getAuditLogsByEntityName(entityName, query)
         : await getAuditLogsByEntityId(entityId as string, query)
 
+      if (version !== requestVersion.current) return
       setLogs((prev) => [...prev, ...result.entities])
       setCursor({
         hasNext: result.hasNext,
@@ -107,9 +126,13 @@ export function useAuditLogs({
         nextCursorId: result.nextCursorId,
       })
     } catch (err) {
+      if (version !== requestVersion.current) return
       setError(err instanceof Error ? err : new Error("Failed to fetch audit logs"))
     } finally {
-      setIsLoadingMore(false)
+      if (version === requestVersion.current) {
+        loadingMore.current = false
+        setIsLoadingMore(false)
+      }
     }
   }, [
     cursor.hasNext,
@@ -119,13 +142,17 @@ export function useAuditLogs({
     entityId,
     entityName,
     filters,
-    isLoadingMore,
     orders,
     pageSize,
   ])
 
   useEffect(() => {
     void loadFirstPage()
+    return () => {
+      requestVersion.current += 1
+      loadingFirstPage.current = false
+      loadingMore.current = false
+    }
   }, [loadFirstPage])
 
   return {

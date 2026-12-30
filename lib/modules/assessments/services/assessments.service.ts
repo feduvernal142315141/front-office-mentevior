@@ -1,3 +1,4 @@
+import { normalizeAdditionalFields } from "@/lib/modules/assessments/utils/additional-fields"
 import { serviceDelete, serviceGet, servicePatch, servicePost, servicePut } from "@/lib/services/baseService"
 import { parseHypothesizedFunctions } from "@/lib/constants/hypothesized-function"
 import {
@@ -424,6 +425,7 @@ function normalizeAssessmentDetail(raw: Record<string, unknown>): AssessmentDeta
     currentMedicationsDenied: raw.currentMedicationsDenied === true,
     currentMedicationsNote: str(raw.currentMedicationsNote),
     currentMedications,
+    additionalFields: normalizeAdditionalFields(raw.additionalFields),
     documentsReviewed: arr(raw.documentsReviewed).map((document) => ({
       documentConfigId: str(document.documentConfigId),
       name: str(document.name),

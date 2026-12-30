@@ -198,6 +198,10 @@ las diferencias entre tipos viven en `metric.ts`.
   (el inicio del STO siguiente no lleva otra línea) · environmental change punteada teal ·
   objetivo raya-punto con la etiqueta fuera del área. Las píldoras van encima del área de datos.
 - Sin datos en el rango se muestra un mensaje en lugar de ejes vacíos.
+- **El eje solo lleva fechas con datos** (SCRUM-313, Miriam 2026-12-14): en Daily, Weekly y Monthly se omiten
+  los días o períodos vacíos y la gráfica termina en el último dato; se amplía cuando se captura una fecha
+  posterior. Se conservan las columnas de Start/End de los STO hasta el último dato y la del Start del STO1
+  aunque sea posterior (para que se vea la línea Treatment). Así 3M/6M no estiran el eje con fechas vacías.
 - Monthly muestra el año completo y deshabilita los presets; Custom parte del rango visible.
 - El rótulo del rango abre un calendario para saltar a cualquier fecha (sin pasar de hoy / fecha de sesión).
   Cambiar de preset conserva el período que se está viendo; "Today" vuelve.

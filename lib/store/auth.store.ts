@@ -321,6 +321,9 @@ function issuedChallenge(payload: unknown): OtpChallengeIssued | null {
       typeof candidate.resendCooldownSeconds === "number"
         ? candidate.resendCooldownSeconds
         : DEFAULT_RESEND_COOLDOWN_SECONDS,
+    otpAttemptsLeft: candidate.otpAttemptsLeft,
+    otpResendsLeft: candidate.otpResendsLeft,
+    otpResendLockedUntil: candidate.otpResendLockedUntil,
   }
 }
 

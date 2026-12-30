@@ -1,3 +1,4 @@
+import { normalizeAdditionalFields } from "@/lib/modules/assessments/utils/additional-fields"
 import { serviceGet } from "@/lib/services/baseService"
 import { parseHypothesizedFunctions } from "@/lib/constants/hypothesized-function"
 import { ASSESSMENT_PDF_DEFAULT_TEXTS } from "@/lib/constants/assessment-pdf-default-texts"
@@ -218,6 +219,7 @@ export async function getAssessmentDataByClient(
     backgroundMotorSkills: str(raw.backgroundMotorSkills),
     currentMedicationsDenied: raw.currentMedicationsDenied === true,
     currentMedicationsNote: str(raw.currentMedicationsNote),
+    additionalFields: normalizeAdditionalFields(raw.additionalFields, true),
     documentsReviewed: arr(raw.documentsReviewed).map((document) => ({
       documentConfigId: str(document.documentConfigId),
       name: str(document.name),

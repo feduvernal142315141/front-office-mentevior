@@ -212,7 +212,7 @@ export function FloatingTextarea({
  * Contador en vivo bajo el campo. Va fuera de la caja para no chocar con el
  * overlay de guía ni con el handle de resize.
  */
-function LengthCounter({ value, showCharacterCounter }: { value: string; showCharacterCounter: boolean }) {
+export function LengthCounter({ value, showCharacterCounter }: { value: string; showCharacterCounter: boolean }) {
   const { words, chars, isEmpty, isValid } = getNarrativeLengthState(value)
 
   const tone = isEmpty ? "neutral" : isValid ? "valid" : "under"
@@ -249,7 +249,7 @@ function LengthCounter({ value, showCharacterCounter }: { value: string; showCha
 }
 
 /** Render del bloque Guidance/Example tal como aparece en los templates CASP */
-function GuidanceContent({ guidance }: { guidance: FieldGuidance }) {
+export function GuidanceContent({ guidance }: { guidance: FieldGuidance }) {
   const { intro, bullets, examples, examplesLabel = "Example:" } = guidance
 
   return (

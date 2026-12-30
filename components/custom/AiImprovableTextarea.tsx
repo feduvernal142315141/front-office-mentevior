@@ -4,6 +4,8 @@ import { useRef, useState } from "react"
 import { Eraser, Loader2, Sparkles, Undo2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { FloatingTextarea, type FloatingTextareaProps } from "./FloatingTextarea"
+import { FloatingRichText } from "./FloatingRichText"
+import { isRichTextEmpty, looksLikeHtml, plainTextToHtml, richTextToPlainText } from "@/components/rich-text"
 import { useImproveAppointmentNoteSummary } from "@/lib/modules/appointment-notes/hooks/use-improve-appointment-note-summary"
 import type { AppointmentNoteSummaryType } from "@/lib/types/appointment-note-ai-summary.types"
 import type { FieldGuidance } from "@/lib/constants/field-guidance"
@@ -94,11 +96,12 @@ export function AiImprovableTextarea({
   const [canUndo, setCanUndo] = useState(false)
 
   const summaryText = value ?? ""
+  // ABC es texto plano; los campos enriquecidos se convierten antes de enviarlos a la IA
   const abc = abcNotes.trim()
   const hasAbc = abc.length > 0
-  const text = [contextNotes.trim(), abc].filter(Boolean).join("\n\n") || fallbackNotes.trim()
+  const text = [richTextToPlainText(contextNotes).trim(), abc].filter(Boolean).join("\n\n") || richTextToPlainText(fallbackNotes).trim()
   const canGenerate = text.length > 0
-  const hasSummary = summaryText.trim().length > 0
+  const hasSummary = !isRichTextEmpty(summaryText)
   const actionLabel = hasSummary ? "Improve with AI" : "Generate with AI"
   const generationHint = contextNotesLabel
     ? `Add ${contextNotesLabel} or ABC notes to use AI.`
@@ -116,7 +119,7 @@ export function AiImprovableTextarea({
     previousValueRef.current = summaryText
     previousAbcRef.current = abcNotes
     setCanUndo(true)
-    onChange(suggested)
+    onChange(looksLikeHtml(suggested) ? suggested : plainTextToHtml(suggested))
     onAbcNotesChange("")
   }
 
@@ -183,7 +186,7 @@ export function AiImprovableTextarea({
           </div>
         )}
         <div data-field={fieldName}>
-          <FloatingTextarea
+          <FloatingRichText
             label={label}
             value={summaryText}
             onChange={handleSummaryChange}

@@ -1,6 +1,6 @@
 "use client"
 
-import { use } from "react"
+import { use, useState } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowLeft, ClipboardCheck } from "lucide-react"
 import { Button } from "@/components/custom/Button"
@@ -8,6 +8,7 @@ import { AssessmentForm } from "../../components/AssessmentForm"
 import { useRequirePermission } from "@/lib/hooks/use-require-permission"
 import { useUnsavedChangesGuard } from "@/lib/contexts/unsaved-changes-context"
 import { PermissionAction, PermissionModule } from "@/lib/utils/permissions-new"
+import type { AssessmentType } from "@/lib/types/assessment.types"
 
 export default function EditAssessmentPage({
   params,
@@ -15,6 +16,7 @@ export default function EditAssessmentPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = use(params)
+  const [assessmentType, setAssessmentType] = useState<AssessmentType | null>(null)
   const router = useRouter()
   const { guard } = useUnsavedChangesGuard()
   const canEdit = useRequirePermission(PermissionModule.ASSESSMENT, PermissionAction.EDIT)
@@ -39,13 +41,17 @@ export default function EditAssessmentPage({
           </div>
           <div className="min-w-0">
             <h1 className="text-2xl sm:text-3xl font-bold bg-gradient-to-r from-[#037ECC] to-[#079CFB] bg-clip-text text-transparent">
-              Edit Assessment
+              {assessmentType ? `Edit ${assessmentType === "RE_ASSESSMENT" ? "Reassessment" : "Assessment"}` : "Edit"}
             </h1>
-            <p className="text-slate-600 mt-1">Update the client&apos;s assessment information</p>
+            <p className="text-slate-600 mt-1">
+              {assessmentType
+                ? `Update the client's ${assessmentType === "RE_ASSESSMENT" ? "reassessment" : "assessment"} information`
+                : "Update the client's information"}
+            </p>
           </div>
         </div>
 
-        <AssessmentForm assessmentId={id} />
+        <AssessmentForm assessmentId={id} onEditedAssessmentTypeChange={setAssessmentType} />
       </div>
     </div>
   )

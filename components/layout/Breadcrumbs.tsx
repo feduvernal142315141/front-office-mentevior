@@ -17,7 +17,7 @@ const SEGMENT_LABEL_MAP: Record<string, string> = {
   "users": "Users",
   "clients": "Clients",
   "schedules": "Schedules",
-  "session-note": "Session Note",
+  "session-note": "Session Notes",
   "clinical-monthly": "Clinical Monthly",
   "monthly-supervisions": "Monthly Supervisions",
   "service-log": "Service Log",

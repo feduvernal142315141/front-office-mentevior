@@ -91,11 +91,12 @@ export function AlertModal({ alert, onClose, onConfirm, onDiscard }: AlertModalP
     overflow-hidden
   `
 
+  // `break-words`: un texto largo sin espacios (una ruta, un nombre de archivo) no se sale del modal
   const titleClassName = isError
-    ? "text-base font-bold leading-tight tracking-tight text-[hsl(var(--foreground))]"
+    ? "break-words text-base font-bold leading-tight tracking-tight text-[hsl(var(--foreground))]"
     : isSuccess
-      ? "text-base font-semibold leading-tight tracking-tight text-[hsl(var(--foreground)/0.92)]"
-      : "text-base font-semibold leading-tight tracking-tight text-[hsl(var(--foreground))]"
+      ? "break-words text-base font-semibold leading-tight tracking-tight text-[hsl(var(--foreground)/0.92)]"
+      : "break-words text-base font-semibold leading-tight tracking-tight text-[hsl(var(--foreground))]"
 
   const bodyClassName = "mt-1.5 text-sm leading-relaxed text-[hsl(var(--muted-foreground))] break-words whitespace-pre-line"
 

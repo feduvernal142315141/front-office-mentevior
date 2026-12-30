@@ -80,7 +80,10 @@ describe("the baseline is fixed in every view", () => {
   })
 
   it("the target never runs over the baseline when the objective started before the range", () => {
-    const weekly = buildChartModel(input(ChartInterval.WEEKLY, "2026-12-01", "2026-12-31"))
+    const weekly = buildChartModel({
+      ...input(ChartInterval.WEEKLY, "2026-12-01", "2026-12-31"),
+      records: [{ date: "2026-12-08", value: 6 }],
+    })
     const firstTreatment = weekly.columns.find((c) => c.baselineValue == null)!
     expect(weekly.target?.fromX).toBe(firstTreatment.x)
   })
@@ -108,7 +111,7 @@ describe("the range only filters the treatment", () => {
   it("days of the range before the treatment starts leave no gap after the baselines", () => {
     // STO#1 starts 07/26; the range starts a week earlier
     const daily = buildChartModel(input(ChartInterval.DAILY, "2026-07-19", "2026-08-01"))
-    expect(dates(daily)).toEqual(["2026-07-15", "2026-07-16", "2026-07-17", "2026-07-26", "2026-07-28", "2026-07-29", "2026-07-30", "2026-07-31", "2026-08-01"])
+    expect(dates(daily)).toEqual(["2026-07-15", "2026-07-16", "2026-07-17", "2026-07-26", "2026-07-28", "2026-07-29"])
     // The Treatment line sits right after the last baseline
     expect(daily.treatmentLineX).toBeGreaterThan(2)
     expect(daily.treatmentLineX).toBeLessThanOrEqual(3)
@@ -150,5 +153,36 @@ describe("the range only filters the treatment", () => {
       const model = buildChartModel({ ...input(interval, "2026-06-01", "2026-08-08"), records })
       expect(model.columns.filter((c) => c.value != null).map((c) => c.value)).toEqual([9])
     }
+  })
+})
+
+// SCRUM-313 (Miriam): the axis ends on the last date with data and grows with new data
+describe("the axis only holds dates with data", () => {
+  const dates = (model: ReturnType<typeof buildChartModel>) => model.columns.map((c) => c.span.from)
+
+  it("3M daily ends on the last datapoint, without the empty rest of the range", () => {
+    const model = buildChartModel(input(ChartInterval.DAILY, "2026-06-01", "2026-08-31"))
+    expect(dates(model)).toEqual(["2026-07-15", "2026-07-16", "2026-07-17", "2026-07-26", "2026-07-28", "2026-07-29"])
+    expect(model.columns.at(-1)).toMatchObject({ value: 9 })
+  })
+
+  it("grows when a later date gets data", () => {
+    const base = input(ChartInterval.DAILY, "2026-06-01", "2026-08-31")
+    const model = buildChartModel({ ...base, records: [...base.records, { date: "2026-08-12", value: 4 }] })
+    expect(dates(model).slice(-2)).toEqual(["2026-07-29", "2026-08-12"])
+  })
+
+  it("weekly and monthly skip empty periods and end on the last one with data", () => {
+    const records = [{ date: "2026-07-28", value: 9 }, { date: "2026-08-20", value: 4 }]
+    const weekly = buildChartModel({ ...input(ChartInterval.WEEKLY, "2026-06-01", "2026-10-31"), records })
+    expect(weekly.columns.filter((c) => c.baselineValue == null).map((c) => c.key)).toEqual(["2026-07-26", "2026-08-16"])
+    const monthly = buildChartModel({ ...input(ChartInterval.MONTHLY, "2026-01-01", "2026-12-31"), records })
+    expect(monthly.columns.filter((c) => c.baselineValue == null).map((c) => c.key)).toEqual(["2026-07", "2026-08"])
+  })
+
+  it("keeps the first STO's start after the last datapoint, so the Treatment line still shows", () => {
+    const model = buildChartModel({ ...input(ChartInterval.DAILY, "2026-07-01", "2026-08-31"), records: [] })
+    expect(dates(model)).toEqual(["2026-07-15", "2026-07-16", "2026-07-17", "2026-07-26"])
+    expect(model.treatmentLineX).toBeGreaterThan(2)
   })
 })

@@ -237,19 +237,20 @@ function buildDayPoints(input: ChartSeriesInput): DayPoint[] {
 }
 
 /**
- * Empty days before the last datapoint are skipped, so two sessions sit next to each other
- * and the line connects them. The empty tail stays: it shows what is left of the range.
- * Objective start/end days always keep their column, otherwise their lines would vanish.
+ * The axis only holds the days with data (SCRUM-313, Miriam): empty days are skipped, so two
+ * sessions sit next to each other and the line connects them, and the chart ends on the last
+ * datapoint; it grows as new data is collected. Objective start/end days keep their column,
+ * otherwise their lines would vanish. A range without any data keeps its days, so the chart
+ * shows the empty range.
  */
 function dailyColumns(days: DayPoint[], input: ChartSeriesInput): ChartColumn[] {
-  const markerKeys = new Set(
-    (input.objectives ?? []).flatMap((o) => [o.startDate, o.endDate]).filter(Boolean).map((d) => d!.slice(0, 10)),
+  const keep = keepDrawnPeriods(
+    days.map((day) => ({ from: day.dateKey, to: day.dateKey, hasContent: dayHasContent(day) })),
+    input,
   )
-  const hasContent = (d: DayPoint) => d.value != null || d.baselineValue != null || d.notes.length > 0
-  const lastContent = days.reduce((last, day, index) => (hasContent(day) ? index : last), -1)
 
   return days
-    .filter((day, index) => index >= lastContent || hasContent(day) || markerKeys.has(day.dateKey))
+    .filter((_, index) => keep[index])
     .map((day, x) => {
       const period = resolveChartPeriod(parseLocalDate(day.dateKey), input.interval, input.compact)
       return {
@@ -285,7 +286,7 @@ function aggregateColumns(days: DayPoint[], input: ChartSeriesInput): ChartColum
   }
 
   // Days arrive sorted, so the groups are already chronological
-  const columns = [...groups].flatMap(([, group]) => {
+  const built = [...groups].flatMap(([, group]) => {
     const period = periodOf(parseLocalDate(group[0].dateKey))
     const baselineColumns = group
       .filter((d) => d.baselineValue != null)
@@ -299,7 +300,45 @@ function aggregateColumns(days: DayPoint[], input: ChartSeriesInput): ChartColum
     return [...baselineColumns, aggregateColumn(period, treatmentDays, input)]
   })
 
-  return columns.map((column, x) => ({ ...column, x }))
+  // Same axis as the daily view: only the periods with data, ending on the last one
+  const keep = keepDrawnPeriods(
+    built.map((c) => ({
+      from: c.span.from,
+      to: c.span.to,
+      hasContent: c.value != null || c.baselineValue != null || c.notes.length > 0,
+    })),
+    input,
+  )
+  return built.filter((_, index) => keep[index]).map((column, x) => ({ ...column, x }))
+}
+
+function dayHasContent(day: DayPoint): boolean {
+  return day.value != null || day.baselineValue != null || day.notes.length > 0
+}
+
+/**
+ * Which columns the axis keeps: the ones with data, plus those holding an objective's start
+ * or end date up to the last datapoint (their phase lines need them). The first STO's start
+ * keeps its column even after the last datapoint, so the Treatment line shows that treatment
+ * began. Columns come in date order; without any data every column stays.
+ */
+function keepDrawnPeriods(
+  periods: { from: string; to: string; hasContent: boolean }[],
+  input: ChartSeriesInput,
+): boolean[] {
+  const lastContent = periods.reduce((last, p, index) => (p.hasContent ? index : last), -1)
+  if (lastContent < 0) return periods.map(() => true)
+
+  const lastContentKey = periods[lastContent].to
+  const treatmentKey = treatmentStartKey(input.objectives)
+  const markerKeys = (input.objectives ?? [])
+    .flatMap((o) => [o.startDate, o.endDate])
+    .filter((d): d is string => !!d)
+    .map((d) => d.slice(0, 10))
+    .filter((key) => key <= lastContentKey || key === treatmentKey)
+  return periods.map(
+    (p) => p.hasContent || markerKeys.some((key) => key >= p.from && key <= p.to),
+  )
 }
 
 /** A configured baseline drawn on its own day, with its own value */

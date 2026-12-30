@@ -37,6 +37,9 @@ export type OtpChallengeIssued = {
   otpExpiresIn: string;
   otpLength: number;
   resendCooldownSeconds: number;
+  otpAttemptsLeft?: number | null;
+  otpResendsLeft?: number | null;
+  otpResendLockedUntil?: string | null;
 };
 
 /**
